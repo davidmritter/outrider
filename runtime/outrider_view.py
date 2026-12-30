@@ -46,6 +46,12 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
         for part in textwrap.wrap(info["fingerprint"], w-1):
             add(" " + part, "identity")
 
+    link = info.get("controller")
+    if link:
+        add(f" Controller {clean(link['state'])}   {clean(link['id'])}", "identity")
+        if link["purpose"]:
+            add(" Purpose (advisory) | " + clean(link["purpose"]))
+
     request = state.get("request")
     visible = None
     if request and request["status"] == "pending":

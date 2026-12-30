@@ -42,7 +42,9 @@ if [[ ! -f "$fs/etc/outrider-approvers" ]] && grep -q '/etc/outrider-approvers$'
     echo 'Unexpected decision key' >&2
     exit 1
 fi
-for optional in usr/local/bin/outrider_diagnostics.py etc/systemd/system/multi-user.target.wants/{sshd,outrider-display}.service; do
+for optional in usr/local/bin/{outrider_diagnostics,outrider_link}.py etc/outrider-controller.crt etc/sysusers.d/outrider-link.conf \
+    etc/systemd/system/outrider-link.service \
+    etc/systemd/system/multi-user.target.wants/{sshd,outrider-display,outrider-link}.service; do
     if [[ ! -e "$fs/$optional" && ! -L "$fs/$optional" ]] && grep -Fq "squashfs-root/$optional" "$tmp/files"; then
         echo "Unexpected $optional" >&2
         exit 1

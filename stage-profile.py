@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 import shutil
+import ssl
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 MODULES = ("outrider", "outrider_decisions.py", "outrider_events.py",
@@ -31,6 +33,32 @@ def unique_fields(pairs):
     return dict(pairs)
 
 
+def controller_settings(options, directory):
+    fields = {"url", "ca", "share_hardware", "share_ipv4"}
+    if not isinstance(options, dict) or set(options) - fields:
+        raise ValueError("Expected controller settings")
+    url = options.get("url")
+    if (not isinstance(url, str) or not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", url)
+            or urlsplit(url).port == 0):
+        raise ValueError("Expected https://HOST with optional port")
+    name = options.get("ca")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+[.]crt", name):
+        raise ValueError("Provide a .crt trust certificate beside the profile")
+    path = directory / name
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular CA file")
+    pem = path.read_text(encoding="ascii")
+    # Stage only a single canonical public certificate, never an entire bundle.
+    cert = ssl.DER_cert_to_PEM_cert(ssl.PEM_cert_to_DER_cert(pem))
+    if pem.strip() != cert.strip():
+        raise ValueError("Expected one PEM certificate")
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=cert)
+    flags = {key: options.get(key, False) for key in ("share_hardware", "share_ipv4")}
+    if any(type(value) is not bool for value in flags.values()):
+        raise ValueError("Controller reporting flags must be boolean")
+    return dict(url=url, **flags), cert
+
+
 def selection(keys, profile):
     if profile is None:
         # Keep implicit keys confined to the original no-profile workflow.
@@ -42,7 +70,7 @@ def selection(keys, profile):
     else:
         keys = profile.parent
         config = json.loads(profile.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-    allowed = {"version", "hostname", "label", "modules", "login_keys", "decision_key"}
+    allowed = {"version", "hostname", "label", "modules", "login_keys", "decision_key", "controller"}
     if not isinstance(config, dict) or set(config) - allowed:
         raise ValueError("Expected a profile object with only supported fields")
     if type(config.get("version")) is not int or config["version"] != 1:
@@ -55,7 +83,7 @@ def selection(keys, profile):
         raise ValueError("Invalid dashboard label")
     modules = config.get("modules")
     if (not isinstance(modules, list) or
-            any(m not in ("ssh", "workspace", "decisions", "diagnostics") for m in modules)
+            any(m not in ("ssh", "workspace", "decisions", "diagnostics", "controller") for m in modules)
             or len(set(modules)) != len(modules)):
         raise ValueError("Expected a unique list of supported modules")
     paths = config.get("login_keys", [])
@@ -81,11 +109,16 @@ def selection(keys, profile):
     if signer and signer in logins:
         raise ValueError("Use a separate decision key")
     public = dict(version=1, hostname=host, label=label, modules=sorted(modules))
-    return public, "".join(sorted(logins)), signer
+    if ("controller" in config) != ("controller" in modules):
+        raise ValueError("Provide controller settings exactly when its module is enabled")
+    certificate = None
+    if "controller" in modules:
+        public["controller"], certificate = controller_settings(config["controller"], keys)
+    return public, "".join(sorted(logins)), signer, certificate
 
 
 def stage(dest, keys, profile=None):
-    config, login, signer = selection(keys, profile)
+    config, login, signer, certificate = selection(keys, profile)
     enabled = config["modules"]
     shutil.copytree(ROOT / "archiso", dest, symlinks=True)
     fs = dest / "airootfs"
@@ -111,6 +144,17 @@ def stage(dest, keys, profile=None):
     wants = units / "multi-user.target.wants"
     wants.mkdir()
     (wants / dashboard).symlink_to("../" + dashboard)
+    if certificate:
+        # A dynamic user with a preserved RuntimeDirectory would put its
+        # status under /run/private, inaccessible to the tty1 dashboard.
+        users = fs / "etc/sysusers.d"
+        users.mkdir(exist_ok=True)
+        (users / "outrider-link.conf").write_text('u outrider-link - "Outrider check-in"\n')
+        (fs / "etc/outrider-controller.crt").write_text(certificate)
+        shutil.copyfile(runtime / "outrider_link.py", fs / "usr/local/bin/outrider_link.py")
+        unit = "outrider-link.service"
+        shutil.copyfile(runtime / unit, units / unit)
+        (wants / unit).symlink_to("../" + unit)
     services = ["systemd-networkd", "systemd-resolved"]
     if "ssh" in enabled:
         (wants / "outrider-display.service").symlink_to("../outrider-display.service")

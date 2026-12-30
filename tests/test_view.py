@@ -84,3 +84,10 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("Site Alpha", rows[0][0])
         self.assertIn("SSH disabled by profile", text)
         self.assertNotIn("unavailable", text)
+
+    def test_controller_is_advisory(self):
+        self.info["controller"] = dict(id="a"*24, state="paired", purpose="Review backups")
+        rows, _ = layout(self.info, self.disks, self.state, 80, 24, "dev")
+        text = "\n".join(row for row, _ in rows)
+        self.assertIn("Controller paired   " + "a"*24, text)
+        self.assertIn("Purpose (advisory) | Review backups", text)

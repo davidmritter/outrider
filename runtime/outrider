@@ -17,7 +17,7 @@ from outrider_media import boot_media
 from outrider_view import layout
 from outrider_events import MAILBOX, STATE, answer, question, read_state, record
 
-VERSION = "0.3.0-dev"
+VERSION = "0.4.0-dev"
 
 GUIDE = Path("/AGENTS.md") if Path(__file__).parent == Path("/usr/local/bin") else Path(__file__).with_name("AGENTS.md")
 
@@ -64,7 +64,11 @@ def snapshot():
         ssh = "disabled by profile"
     key = (run("ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub").split()
            if ssh == "active" else [])
-    return dict(label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
+    controller = None
+    if "controller" in profile["modules"]:
+        from outrider_link import status
+        controller = status()
+    return dict(controller=controller, label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
                 firmware="UEFI" if Path("/sys/firmware/efi").exists() else "BIOS or unknown",
                 uptime_seconds=int(float(Path("/proc/uptime").read_text().split()[0])),
                 memory_mib=mem["MemTotal"] // 1024,
@@ -193,6 +197,8 @@ def main():
     if "decisions" not in enabled:
         for command in ("propose", "challenge", "decide"):
             del descriptions[command]
+    if "controller" in enabled:
+        descriptions["controller"] = "Show pairing ID, link state and advisory purpose"
     if "diagnostics" in enabled:
         descriptions["diagnostics"] = "Show 10-second resource pressure and failed system units"
     for name, description in descriptions.items():
@@ -230,7 +236,10 @@ def main():
     if action == "workspace":
         workspace()
         return
-    if action == "diagnostics":
+    if action == "controller":
+        from outrider_link import status
+        data = status()
+    elif action == "diagnostics":
         from outrider_diagnostics import report
         data = report()
     elif action == "capabilities":
@@ -240,6 +249,7 @@ def main():
             missing = [b for b in binaries if not shutil.which(b)]
             modules[name] = dict(available=not missing, missing=missing)
         modules["workspace"]["available"] &= "workspace" in enabled
+        modules["controller"] = dict(available="controller" in enabled, executes_actions=False)
         modules["diagnostics"] = dict(available="diagnostics" in enabled)
         modules["workspace"]["requires"] = "interactive root SSH login"
         data = dict(version=VERSION, commands=list(commands.choices), agent_guide=str(GUIDE),
@@ -249,7 +259,7 @@ def main():
                                    signer="operator", executes_actions=False),
                     requests=dict(advisory=True, choices=["yes", "no"], max_pending=1,
                                   statuses=["pending", "answered", "expired", "cancelled"]),
-                    installers_on_device=[], physical_install=False, vpn=False, registry=False)
+                    installers_on_device=[], physical_install=False, vpn=False, registry="controller" in enabled)
     elif action == "inventory":
         data = inventory()
     elif action == "challenge":

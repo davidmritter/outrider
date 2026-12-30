@@ -16,3 +16,6 @@ __pycache__/
 *.qcow2
 *.pub
 decision.json
+*.crt
+*.sqlite3
+*.sqlite3-*
