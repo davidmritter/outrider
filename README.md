@@ -17,6 +17,18 @@ The [Outrider Controller](controller/README.md) registers boots over HTTPS, watc
 
 See the [controller profile](examples/controller.json) and [setup and pairing guide](controller/README.md). The controller requires no SSH or inbound connection to the guest. If the service goes offline, local tools keep working and the dashboard hides stale assignments.
 
+### Assign a purpose before boot
+
+Enable `share_asset` in the profile's `controller` settings to match system UUIDs or serial numbers after pairing. This option defaults to false. The controller stores assets independently of individual boots.
+
+```sh
+ctl=./controller/outrider_controller.py
+"$ctl" asset-add LT-00452 --serial DEMO-00452
+"$ctl" asset-assign LT-00452 'INC-4821 Review backup requirements'
+```
+
+Each boot still requires pairing. The dashboard shows the matching asset and whether its purpose came from the asset or a boot override. Clear completed work with `asset-clear LT-00452`. See [matching, duplicate handling and retention](controller/README.md#persistent-assets-and-pre-boot-purposes).
+
 ## Try the runtime locally
 
 Use Linux, Python 3.10+ with curses, util-linux, iproute2 and OpenSSH. No root privileges or VM access are needed for the preview.
@@ -183,6 +195,8 @@ All profiles use the same locked packages. Selection controls services, commands
 The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
+
+Two virtual machines using one ISO retained their respective asset purposes after a controller restart and a swap between BIOS and UEFI. A simultaneous clone caused both claimants to lose their automatic purpose.
 
 The optional controller was tested with disposable BIOS and UEFI guests. Both registered with separate boot IDs, reported only after pairing, displayed distinct purposes, stayed usable through a controller outage and reconnected to their saved assignments.
 

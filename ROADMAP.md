@@ -28,13 +28,13 @@ The [self-hosted controller](controller/README.md) is opt-in. Machine descriptio
 | Increment | Status and acceptance check |
 | --- | --- |
 | 0.4.0 | Implemented in alpha. Outbound HTTPS registration, live pairing IDs, heartbeats and offline recovery work in BIOS and UEFI VMs. |
-| 0.4.1 | Partial. A paired boot can report its hostname, version, firmware and optional hardware totals and IPv4 addresses. Stale registrations expire. Durable asset identity and pre-boot matching remain open. |
-| 0.4.2 | Implemented for individual boots. Administrators assign or clear a purpose locally. Agents watch changing JSON snapshots. Remote subscriptions remain open. |
+| 0.4.1 | Implemented in alpha. Persistent asset records match opt-in system UUID and serial fingerprints after pairing. Stale boots expire separately. Duplicate and conflicting evidence block automatic purposes. |
+| 0.4.2 | Implemented in alpha. Administrators assign purposes before boot and can override them per boot. Agents watch JSON snapshots. Remote subscriptions remain open. |
 | 0.4.3 | Planned. Optional local mDNS discovery independent of the controller. |
 | 0.4.4 | Planned. Enterprise deployment hardening, operator roles, audit history and enrolment controls. |
 | 0.4.5 | Planned. Optional web management dashboard. |
 
-Next, test routed networks and larger groups of guests. Define asset verification and retention rules before adding pre-boot assignments. Keep the standalone and disconnected paths covered.
+Next, test routed networks and larger groups of guests. Test firmware identifiers on diverse hardware and define organisational retention policies. Asset records persist until explicitly removed. They never replace per-boot pairing. Keep the standalone and disconnected paths covered.
 
 ## 0.2 and 0.3 foundations
 

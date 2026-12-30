@@ -50,11 +50,43 @@ read -r id
 "$ctl" watch
 ```
 
-`watch` prints a JSON array immediately and on changes, polling every two seconds. Heartbeat timestamp changes alone do not trigger output. Stop with Ctrl-C. Agents should check `online`, `paired` and the exact boot ID before using any context. `list` includes the server's `last_seen` in Unix seconds. Use `clear ID` to remove a purpose and `forget ID` to remove a pairing and its record. A running guest can appear again as pending. Neither command disables an existing SSH connection.
+`watch` prints a JSON array immediately and on changes, polling every two seconds. Heartbeat timestamp changes alone do not trigger output. Stop with Ctrl-C. Agents should check `online`, `paired` and the exact boot ID before using any context. `list` includes the server's `last_seen` in Unix seconds. Use `clear ID` to remove a boot override and `forget ID` to remove a pairing and its record. A running guest can appear again as pending. Neither command disables an existing SSH connection.
+
+## Persistent assets and pre-boot purposes
+
+Set `"share_asset": true` inside the profile's `controller` object and rebuild. This setting defaults to false, independently of hardware totals and IPv4 reporting. Upgrade the controller before enabling it. Only opted-in images include the isolated DMI reader. Missing firmware information leaves the dashboard and pairing usable.
+
+On the controller, register a named asset from the manufacturer's **system** UUID, system serial, or both. Use the identifiers as reported by Linux DMI (`product_uuid` and `product_serial`). Check vendor records independently. Use both when available. Give each asset a unique name, starting with a letter or digit and using up to 48 letters, digits, dots, underscores or hyphens.
+
+```sh
+ctl=./controller/outrider_controller.py
+"$ctl" asset-add LT-00452 --serial DEMO-00452 --uuid 32d95b43-17ce-4857-861f-a029daca1220
+"$ctl" asset-assign LT-00452 'INC-4821 Review backup requirements with the operator'
+"$ctl" asset-list
+```
+
+Boot the machine and pair the new ID as described above. Registration does not skip pairing. After the next report, check `assignment.match`, `assignment.asset` and `assignment.source` in `list`, `watch` or the guest's `outrider controller`. The guest obtains its current assignment on each successful report. A controller snapshot shows the current decision and does not confirm delivery.
+
+If no trusted inventory is available, verify a paired machine independently, wait for its first summary, then use `asset-add NAME --boot ID` to enroll all available identifiers. This alternative requires a live, paired boot with unique evidence. Existing asset names and registered identifiers cannot be reused.
+
+| Match | Meaning |
+| --- | --- |
+| `matched` | All registered identifiers agree and no other live paired boot reports a required identifier. |
+| `missing` | No usable identifiers or some required evidence is absent. |
+| `unknown` | No registered identifiers matched. |
+| `conflict` | Evidence disagrees or points to multiple assets. |
+| `duplicate` | Multiple live boots claim the same required evidence. |
+
+Only a unique match receives an asset purpose. A clone can be detected only after it reports. Both guests lose the automatic purpose on their next successful check-in while the collision persists. A quick reboot can also create a temporary duplicate until the previous heartbeat expires. A single spoofed identifier can look valid. Verify ownership independently and keep sensitive details out of assignments.
+
+- `assign ID TEXT` overrides the asset purpose for that boot. `clear ID` removes the override and restores any eligible asset purpose. The source is `boot`, `asset` or `none`.
+- `asset-clear NAME` ends the persistent assignment. Clear completed tickets explicitly. Purposes remain in effect across boots until changed or cleared.
+- `asset-remove NAME` deletes the asset and its assignment. Re-register after hardware replacement. `forget ID` removes only one boot record. Existing boot summaries expire separately.
+- Identifiers are normalized and fingerprinted with SHA-256 before transmission after pairing. Raw DMI values stay off the wire. Fingerprints are stable, linkable and potentially guessable. Treat them as sensitive inventory. Explicit CLI identifiers can appear in shell history. Use a trusted controller account and protect database backups. No hardware identifier authenticates a machine or authorizes work.
 
 ## Protocol and limits
 
 - At boot the client generates a random 256-bit bearer credential. The credential stays in a mode-0600 file in volatile storage across service restarts. The controller receives it through certificate-verified TLS and stores only its SHA-256 digest. The first 24 hex characters identify the boot. A new boot requires new pairing. No permanent device identity or hardware attestation is implied.
 - Every ten seconds the client sends `POST /v1/check-in` with bearer authentication and a JSON object. There are no network management endpoints. Before pairing it sends an empty object. The server also sees network connection metadata. Paired reports include configured hostname, Outrider version and firmware mode. `share_hardware` adds CPU count and total memory in MiB. `share_ipv4` adds up to 16 global-scope IPv4 addresses. Both default to false. The service sends no disk inventory, serial numbers, keys for login or agent messages.
-- Replies contain only `paired` and `purpose`. Purposes are up to 160 printable ASCII characters. They never execute, approve actions, open a tunnel or imply access. Read the full text in `outrider controller` or `outrider status` if the dashboard truncates it.
+- Replies contain `paired` and `purpose`, with `assignment` for opted-in paired asset reports. Purposes are up to 160 printable ASCII characters. They never execute, approve actions, open a tunnel or imply access. Read the full text in `outrider controller` or `outrider status` if the dashboard truncates it.
 - A failed exchange hides the local purpose. Check-ins resume automatically. The registry marks a boot offline after 35 seconds without a heartbeat. Offline summaries and assignments are historical. Pending records expire after two minutes without contact and paired records after 24 hours. Expired rows are hidden and removed on the next check-in. Protect the database and backups as potentially sensitive data.
