@@ -327,6 +327,9 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     init = commands.add_parser("init", help="bootstrap the first administrator once")
     init.add_argument("user")
+    web = commands.add_parser("web", help="open a private dashboard on 127.0.0.1")
+    web.add_argument("--port", type=int, default=0, help="local port (default automatic)")
+    web.add_argument("--demo", action="store_true", help="try a temporary sample fleet")
     serve = commands.add_parser("serve", help="serve HTTPS check-ins and local management")
     serve.add_argument("--group", help="group allowed to connect to the management socket")
     commands.add_parser("whoami", help="show authenticated local identity and permissions")
@@ -363,6 +366,13 @@ def main():
     args = parser.parse_args()
     path = args.socket or args.state / "control.sock"
     try:
+        if args.action == "web":
+            if __package__:
+                from . import dashboard
+            else:
+                import dashboard
+            dashboard.run(path, args.port, Registry if args.demo else None)
+            return
         if args.action not in ("init", "serve"):
             request = {k: v for k, v in vars(args).items() if k not in ("state", "socket")}
             management.client(path, request)

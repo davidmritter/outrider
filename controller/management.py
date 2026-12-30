@@ -88,6 +88,16 @@ def dispatch(registry, db, action, args, actor, role):
         if (type(after) is not int or not 0 <= after < 2**63
                 or type(limit) is not int or not 1 <= limit <= 1000):
             raise ValueError("Use a nonnegative cursor and a limit of 1-1000")
+        if "before" in args:
+            before = args["before"]
+            if type(before) is not int or not 0 < before < 2**63 or after:
+                raise ValueError("Invalid reverse audit cursor")
+            query = "SELECT * FROM audit WHERE seq<?"
+            if args.get("changes"):
+                query += (" AND (outcome != 'ok' OR action NOT IN "
+                          "('list','whoami','watch','roles','asset-list','audit'))")
+            return [dict(r) for r in db.execute(query + " ORDER BY seq DESC LIMIT ?",
+                                               (before, limit))]
         return [dict(r) for r in db.execute("SELECT * FROM audit WHERE seq>? ORDER BY seq LIMIT ?",
                                             (after, limit))]
     if action in ("grant", "revoke"):
@@ -235,13 +245,12 @@ def management_server(registry, path, group=None):
             path.unlink(missing_ok=True)
 
 
-def client(path, args):
+def responses(path, args):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         sock.settimeout(10)
         sock.connect(str(path))
         sock.sendall(json.dumps(args).encode() + b"\n")
         with sock.makefile("rb") as stream:
-            previous = None
             while True:
                 line = stream.readline()
                 if not line:
@@ -249,12 +258,24 @@ def client(path, args):
                 reply = json.loads(line)
                 if "error" in reply:
                     raise ValueError(reply["error"])
-                result = reply["result"]
+                yield reply["result"]
                 if args["action"] != "watch":
-                    if result is not None:
-                        print(json.dumps(result, indent=2))
                     return
-                snapshot = [dict(r, last_seen=None) for r in result]
-                if previous != snapshot:
-                    print(json.dumps(result), flush=True)
-                    previous = snapshot
+
+
+def request(path, args):
+    with contextlib.closing(responses(path, args)) as replies:
+        return next(replies)
+
+
+def client(path, args):
+    previous = None
+    for result in responses(path, args):
+        if args["action"] != "watch":
+            if result is not None:
+                print(json.dumps(result, indent=2))
+            return
+        snapshot = [dict(r, last_seen=None) for r in result]
+        if previous != snapshot:
+            print(json.dumps(result), flush=True)
+            previous = snapshot

@@ -17,7 +17,7 @@ from outrider_media import boot_media
 from outrider_view import layout
 from outrider_events import MAILBOX, STATE, answer, question, read_state, record
 
-VERSION = "0.4.4-dev"
+VERSION = "0.4.5-dev"
 
 GUIDE = Path("/AGENTS.md") if Path(__file__).parent == Path("/usr/local/bin") else Path(__file__).with_name("AGENTS.md")
 

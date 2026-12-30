@@ -1,0 +1,60 @@
+:root {font: 16px/1.5 system-ui,sans-serif; color:#182b39; background:#f4f7f8}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+.wrap {width:min(1120px,92%); margin:auto}
+header {background:#102737; color:white; padding:16px 0; margin-bottom:30px}
+.row,header div,strong,nav,article,#summary {display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+strong {font-size:22px; letter-spacing:-.7px; gap:6px; margin-right:24px}
+nav {gap:4px}
+button,input,select {font:inherit; padding:9px 14px; border:1px solid #b8c8d0; border-radius:8px; background:white; color:inherit}
+button {cursor:pointer; font-size:14px; font-weight:600}
+button:hover {background:#e3f3ef}
+button:disabled {opacity:.6; cursor:wait}
+:focus-visible {outline:3px solid #409dda; outline-offset:2px}
+header button {background:none; border-color:#49616d}
+nav button {border-color:transparent; color:#c5d4df}
+header button:hover,nav [aria-current] {background:#244656; color:#82f3cc}
+#account,#time {margin-left:auto; font-size:14px; color:#566876}
+#account {color:#cee0ee}
+aside,#status:not(:empty) {background:#e0f4ec; color:#13594f; padding:14px; margin:16px 0; border-radius:8px}
+#status.error,#error,.danger {color:#9d3424}
+#status.error {background:#ffece8}
+h1 {letter-spacing:-1px; font-size:32px}
+h2 {font-size:19px}
+#summary {margin:22px 0}
+#summary div,article,dialog {border-radius:12px; background:white; border:1px solid #d8e2e7; padding:20px}
+#summary div {flex:1; font-weight:600}
+#summary b {display:block; font-size:30px}
+#tools {margin:20px 0}
+article {margin-bottom:12px; gap:18px; overflow-wrap:anywhere}
+article>div {flex:1; min-width:0}
+article .row {flex:none; gap:7px}
+p,small {color:#526674; font-size:14px}
+code {font-size:14px}
+.mark {display:inline-block; padding:3px 10px; font-size:13px; font-weight:650; border-radius:20px; margin-bottom:8px}
+.online {color:#036652; background:#d8f6ea}
+.pending {color:#874d00; background:#fff0d3}
+.offline {color:#526674; background:#edf1f5}
+.primary {color:white; background:#006c60; border-color:#006c60}
+.primary:hover {background:#065448}
+dialog {width:min(440px,95%); color:inherit; padding:26px}
+dialog::backdrop {background:#081f32aa}
+dialog p,label {display:block; margin:12px 0; overflow-wrap:anywhere}
+dialog input,select {display:block; width:100%; margin-top:6px}
+dialog .row {justify-content:end}
+@media(max-width:850px) {
+  nav {order:3; width:100%}
+  article {align-items:start; flex-direction:column; gap:12px}
+  article>div {width:100%}
+  #summary div {padding:12px}
+  header {margin-bottom:18px}
+  button {padding:9px}
+  strong {margin-right:0}
+}
+@media(max-width:540px) {
+  #account {order:4; margin:0}
+  #close {margin-left:auto}
+  #summary {gap:6px}
+  #summary div {font-size:13px; padding:8px}
+  #time {width:100%; order:3}
+}

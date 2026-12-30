@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Outrider Controller</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+<header><div class="wrap">
+<strong><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path fill="#69e8bc" d="M1 28 16 4h6L7 28zm11 0 11-18 10 18h-7l-4-7-4 7z"/></svg>Outrider</strong>
+<nav aria-label="Controller"></nav>
+<span id="account"></span><button id="close" hidden>End session</button>
+</div></header>
+<main class="wrap">
+<noscript>Enable JavaScript to use the dashboard or use the controller CLI.</noscript>
+<aside id="demo" hidden><b>Demo fleet</b> · Temporary data. Pair the waiting boot with the sample ID in your terminal, then set a purpose.</aside>
+<div class="row"><h1>Controller</h1><span id="time"></span><button id="refresh" hidden>Refresh</button></div>
+<p id="status" role="status">Connecting…</p>
+<section id="summary"></section>
+<div class="row" id="tools"></div>
+<section id="records"></section>
+</main>
+<dialog aria-labelledby="title">
+<form><h2 id="title"></h2><p id="description"></p><div id="fields"></div>
+<p role="alert" id="error"></p>
+<div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="submit">Save</button></div>
+</form></dialog>
+</html>
