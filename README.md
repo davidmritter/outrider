@@ -1,6 +1,6 @@
 # Outrider
 
-> **Early alpha · 0.2 / 0.3 in development**
+> **Early alpha · 0.4 in development**
 > Test in disposable virtual machines. The image is unsigned, SSH access grants root privileges, and writing an image erases the selected drive. Keep real disks and production credentials out of testing.
 
 Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An administrator or software agent can inspect hardware over key-only SSH, report progress to the person at the machine and request feedback. The local dashboard works offline. No cloud account or AI provider is required.
@@ -10,6 +10,12 @@ This source preview includes the runtime, image builder and tests. The original 
 [Roadmap](ROADMAP.md) · [Live guide](runtime/AGENTS.md) · [Builder instructions](AGENTS.md) · [GPL-3.0-only](LICENSE)
 
 The CLI is `outrider`. Use a fresh build and state directory when switching versions. Signed decisions use the `outrider-decision-v1` namespace and must be requested again after a rebuild.
+
+## Optional self-hosted discovery
+
+The [Outrider Controller](controller/README.md) registers boots over HTTPS, watches heartbeats and delivers an advisory purpose for each paired boot. A local agent can consume JSON from `./controller/outrider_controller.py watch`. The live dashboard and `outrider controller` show the pairing ID and purpose. An assignment grants no access or approval. Existing profiles stay standalone.
+
+See the [controller profile](examples/controller.json) and [setup and pairing guide](controller/README.md). The controller requires no SSH or inbound connection to the guest. If the service goes offline, local tools keep working and the dashboard hides stale assignments.
 
 ## Try the runtime locally
 
@@ -86,6 +92,8 @@ The result records the choice for that exact proposal. It executes nothing and n
 
 ## Test and build
 
+The controller integration test uses the OpenSSL CLI and a temporary loopback HTTPS listener.
+
 ```sh
 python3 -m unittest discover -s tests -v
 python3 test-safety.py
@@ -140,13 +148,15 @@ Staging is optional and requires a new directory. Omit `--offline` if the packag
 | `label` | Optional dashboard title, default `OUTRIDER`. Use 1–32 ASCII letters, digits, spaces, dots, underscores or hyphens, starting with a letter or digit. |
 | `modules` | Required list. Use `[]` for the local dashboard. DHCP remains enabled. |
 | `login_keys` | List of distinct `.pub` filenames. Required for `ssh`, otherwise omit. |
+| `controller` | Required only for the controller module. Set an HTTPS URL, public CA filename and optional reporting flags. |
 | `decision_key` | One separate `.pub` filename, required only with `decisions`. |
 
 - `ssh` enables key-only root access. Without it, SSH units are masked and the authorized key list is empty.
 - `workspace` enables the interactive SSH split screen. `decisions` enables the signed proposal commands. Both require `ssh`. These switches select CLI features. A root operator still controls the live machine.
+- `controller` enables outbound registration. Only the paired controller receives the configured summary. Its URL and public certificate are readable from the media.
 - `diagnostics` adds `outrider diagnostics` for failed system units and Linux CPU, memory and I/O pressure. An unavailable probe returns JSON null.
 
-All profiles use the same locked packages. Selection controls services, commands and optional runtime files. Only built-in modules are accepted. The image records the hostname, label, profile version and module list in `/etc/outrider-profile.json`. Inspect `outrider capabilities` for the active profile and commands. Profile filenames, source paths and key comments are omitted.
+All profiles use the same locked packages. Selection controls services, commands and optional runtime files. Only built-in modules are accepted. The image records the hostname, label, profile version, module list and optional controller settings in `/etc/outrider-profile.json`. Inspect `outrider capabilities` for the active profile and commands. Profile filenames, source paths and key comments are omitted.
 
 ### Reproducing a build
 
@@ -173,6 +183,8 @@ All profiles use the same locked packages. Selection controls services, commands
 The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
+
+The optional controller was tested with disposable BIOS and UEFI guests. Both registered with separate boot IDs, reported only after pairing, displayed distinct purposes, stayed usable through a controller outage and reconnected to their saved assignments.
 
 Both administrator examples booted in disposable BIOS and UEFI guests with two network adapters. The local dashboard showed SSH disabled and neither local guest offered SSH. Both assisted guests accepted each configured login key, rejected the decision key for login, reported resource pressure and matched all 156 locked package versions. Verification rejected the assisted image against the local profile.
 

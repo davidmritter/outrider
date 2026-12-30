@@ -21,7 +21,22 @@ An independent administrator can build a personalized recovery and provisioning 
 
 Windows installation and Packer templates remain optional future work. Recovery has priority.
 
-## Current combined 0.2 and 0.3 work
+## 0.4 discovery and coordination
+
+The [self-hosted controller](controller/README.md) is opt-in. Machine descriptions and purposes are untrusted context. Discovery never grants SSH access or permission to act.
+
+| Increment | Status and acceptance check |
+| --- | --- |
+| 0.4.0 | Implemented in alpha. Outbound HTTPS registration, live pairing IDs, heartbeats and offline recovery work in BIOS and UEFI VMs. |
+| 0.4.1 | Partial. A paired boot can report its hostname, version, firmware and optional hardware totals and IPv4 addresses. Stale registrations expire. Durable asset identity and pre-boot matching remain open. |
+| 0.4.2 | Implemented for individual boots. Administrators assign or clear a purpose locally. Agents watch changing JSON snapshots. Remote subscriptions remain open. |
+| 0.4.3 | Planned. Optional local mDNS discovery independent of the controller. |
+| 0.4.4 | Planned. Enterprise deployment hardening, operator roles, audit history and enrolment controls. |
+| 0.4.5 | Planned. Optional web management dashboard. |
+
+Next, test routed networks and larger groups of guests. Define asset verification and retention rules before adding pre-boot assignments. Keep the standalone and disconnected paths covered.
+
+## 0.2 and 0.3 foundations
 
 The native x86-64 Archiso profile now builds the USB image directly from Arch packages with Syslinux and systemd-boot. The builder pins the package closure, checks builder tool versions and compares the installed package manifest against the lock. Independent rebuilds on a second administrator’s machine and release signing remain future work.
 
@@ -39,4 +54,4 @@ Before installing on physical hardware, inventory the actual host, select target
 - **0.7** includes validated administrator profiles, multiple login keys, a separate decision signer, hostnames, dashboard labels and optional SSH, workspace, decisions and diagnostics. Both examples share the same package lock. Per-profile package sets and administrator-supplied documentation remain open.
 - **0.8** has a hybrid BIOS/UEFI ISO. A separate data partition, offline driver bundles and persistence choices remain open.
 
-The project is still an alpha. The next feature milestone is optional 0.4 discovery. Keep discovery separate from access control and preserve the local dashboard when disconnected. Recovery, VPN enrollment and installer execution remain outside the live CLI.
+The project is still an alpha. Keep discovery separate from access control and preserve the local dashboard when disconnected. Recovery, VPN enrollment and installer execution remain outside the live CLI.

@@ -1,0 +1,60 @@
+# Outrider Controller
+
+This optional alpha service accepts outbound HTTPS check-ins on a trusted management network. The local operator CLI and agents on the controller can watch boots and assign advisory purposes. Existing profiles do not contact it. SSH access, signed decisions and provisioning remain separate.
+
+## Start a controller
+
+Use Python 3.10+ with SQLite and TLS. Run as a dedicated unprivileged account. Work from the repository root, or pass the same absolute `--state DIRECTORY` **before** each subcommand. The default state directory is `run/controller` relative to the working directory. Restrict it to the controller account. Local write access to the database confers administrative control.
+
+For a lab, replace the example DNS name and bind address with values reachable from the guests. Use OpenSSL to create a short-lived self-signed certificate on the server, or use a server chain and a dedicated CA issued by your organisation. Keep the private key on the server. Check guest clocks and the certificate's DNS or IP subject alternative name.
+
+```sh
+umask 077
+mkdir -p run/controller
+openssl req -x509 -newkey rsa:3072 -nodes -days 7 \
+  -subj /CN=controller.example.org -addext 'subjectAltName=DNS:controller.example.org' \
+  -addext 'basicConstraints=critical,CA:TRUE' \
+  -keyout run/controller/server.key -out run/controller/controller.crt
+./controller/outrider_controller.py serve --bind 192.0.2.10 --port 8443 \
+  --cert run/controller/controller.crt --key run/controller/server.key
+```
+
+The default bind address is loopback. Restrict access to the intended network. The Python server is intended for small trusted labs. It accepts new pending identities without prior enrolment, limits concurrent requests to 32 and pending records to 256, and has no enterprise rate limiting or role separation. Do not expose it directly to the public internet.
+
+## Build media
+
+Copy just the public trust certificate to the builder over a trusted channel. Place it at `run/field/controller.crt` alongside your profile. For a CA-issued server certificate use its dedicated CA certificate. Supply a single standard PEM certificate. Use a DNS name or IPv4 address and optional port in the HTTPS URL, with no path, query or credentials.
+
+```sh
+mkdir -p run/field
+cp examples/controller.json run/field/profile.json
+# Set the URL in profile.json and place controller.crt beside it.
+./build-usb --profile run/field/profile.json
+./usb-check.sh --profile run/field/profile.json
+```
+
+The [example](../examples/controller.json) runs without SSH. Add the `controller` module and matching settings to an existing assisted profile to use both. Only the check-in client and public trust material belong on the ISO. The controller service, database and TLS private key stay on the management system.
+
+## Pair and assign
+
+1. Boot the guest. Compare the **entire 24-character ID** on its local dashboard with a pending record from `list`. Alternatively use `outrider controller` over independently fingerprint-verified SSH. A hostname or source address is insufficient.
+2. On the controller, use the verified ID for that boot. Pairing permits reporting and assignment only. Treat every reported value as a claim from the guest.
+3. Watch for a summary and the purpose on the intended dashboard. The guest can take two successful check-ins after pairing to publish its summary. Keep private details out of the purpose. It appears on a physical screen and in the registry.
+
+```sh
+ctl=./controller/outrider_controller.py
+"$ctl" list
+read -r id
+"$ctl" pair "$id"
+"$ctl" assign "$id" 'INC-4821 Review backup requirements with the operator'
+"$ctl" watch
+```
+
+`watch` prints a JSON array immediately and on changes, polling every two seconds. Heartbeat timestamp changes alone do not trigger output. Stop with Ctrl-C. Agents should check `online`, `paired` and the exact boot ID before using any context. `list` includes the server's `last_seen` in Unix seconds. Use `clear ID` to remove a purpose and `forget ID` to remove a pairing and its record. A running guest can appear again as pending. Neither command disables an existing SSH connection.
+
+## Protocol and limits
+
+- At boot the client generates a random 256-bit bearer credential. The credential stays in a mode-0600 file in volatile storage across service restarts. The controller receives it through certificate-verified TLS and stores only its SHA-256 digest. The first 24 hex characters identify the boot. A new boot requires new pairing. No permanent device identity or hardware attestation is implied.
+- Every ten seconds the client sends `POST /v1/check-in` with bearer authentication and a JSON object. There are no network management endpoints. Before pairing it sends an empty object. The server also sees network connection metadata. Paired reports include configured hostname, Outrider version and firmware mode. `share_hardware` adds CPU count and total memory in MiB. `share_ipv4` adds up to 16 global-scope IPv4 addresses. Both default to false. The service sends no disk inventory, serial numbers, keys for login or agent messages.
+- Replies contain only `paired` and `purpose`. Purposes are up to 160 printable ASCII characters. They never execute, approve actions, open a tunnel or imply access. Read the full text in `outrider controller` or `outrider status` if the dashboard truncates it.
+- A failed exchange hides the local purpose. Check-ins resume automatically. The registry marks a boot offline after 35 seconds without a heartbeat. Offline summaries and assignments are historical. Pending records expire after two minutes without contact and paired records after 24 hours. Expired rows are hidden and removed on the next check-in. Protect the database and backups as potentially sensitive data.
