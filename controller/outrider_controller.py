@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-hosted Outrider check-in server and local operator CLI."""
 import argparse
+from collections import Counter
 import contextlib
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +15,11 @@ import ssl
 import threading
 import time
 
+if __package__:
+    from .asset_identity import fingerprint
+else:
+    from asset_identity import fingerprint
+
 ONLINE = 35
 PENDING = 120
 RETENTION = 86400
@@ -25,7 +31,7 @@ def validate(report):
         raise ValueError("Expected object")
     if not report:
         return
-    if (not required <= report.keys() <= required | {"cpus", "memory_mib", "ipv4"}
+    if (not required <= report.keys() <= required | {"cpus", "memory_mib", "ipv4", "asset"}
             or report["firmware"] not in ("UEFI", "BIOS or unknown")
             or not isinstance(report["hostname"], str)
             or not re.fullmatch("[a-z0-9-]{1,63}", report["hostname"])
@@ -35,12 +41,63 @@ def validate(report):
     for name in ("cpus", "memory_mib"):
         if name in report and (type(report[name]) is not int or not 0 < report[name] < 2**48):
             raise ValueError("Invalid hardware count")
+    claims = report.get("asset", {})
+    if (not isinstance(claims, dict) or claims.keys() - {"uuid", "serial"}
+            or any(not isinstance(v, str) or not re.fullmatch("[a-f0-9]{64}", v)
+                   for v in claims.values())):
+        raise ValueError("Invalid asset fingerprints")
     ips = report.get("ipv4", [])
     if not isinstance(ips, list) or len(ips) > 16:
         raise ValueError("Invalid addresses")
     for addr in ips:
         if not isinstance(addr, str) or str(ipaddress.IPv4Address(addr)) != addr:
             raise ValueError("Invalid address")
+
+
+def check_purpose(purpose):
+    if not (isinstance(purpose, str) and 1 <= len(purpose) <= 160 and purpose.strip()
+            and purpose.isascii() and purpose.isprintable()):
+        raise ValueError("Use 1-160 printable ASCII characters")
+
+
+class AssetIndex:
+    """Resolve registered evidence against one transaction's live boot reports."""
+    def __init__(self, db, now):
+        self.registered = {}
+        self.assets = {}
+        self.live = Counter()
+        for row in db.execute("SELECT * FROM assets"):
+            self.assets[row["name"]] = row
+            for kind in ("uuid", "serial"):
+                if row[kind]:
+                    self.registered[kind, row[kind]] = row["name"]
+        for row in db.execute("SELECT summary FROM boots WHERE paired AND seen>? AND seen<=?",
+                              (now - ONLINE, now)):
+            self.live.update(json.loads(row["summary"]).get("asset", {}).items())
+
+    def resolve(self, claims, override):
+        hits = {self.registered[item] for item in claims.items() if item in self.registered}
+        name = ""
+        purpose = override
+        if not hits:
+            match = "unknown" if claims else "missing"
+        elif len(hits) > 1:
+            match = "conflict"
+        else:
+            asset = self.assets[hits.pop()]
+            required = {k: asset[k] for k in ("uuid", "serial") if asset[k]}
+            if any(claims[k] != required[k] for k in required.keys() & claims.keys()):
+                match = "conflict"
+            elif required.keys() - claims.keys():
+                match = "missing"
+            elif any(self.live[item] > 1 for item in required.items()):
+                match = "duplicate"
+            else:
+                match = "matched"
+                name = asset["name"]
+                purpose = override or asset["purpose"]
+        source = "boot" if override else "asset" if purpose else "none"
+        return dict(purpose=purpose, assignment=dict(match=match, asset=name, source=source))
 
 
 class Registry:
@@ -51,6 +108,55 @@ class Registry:
             db.execute("""CREATE TABLE IF NOT EXISTS boots (
                 digest TEXT PRIMARY KEY, id TEXT UNIQUE, seen INTEGER NOT NULL,
                 paired INTEGER DEFAULT 0, purpose TEXT DEFAULT '', summary TEXT DEFAULT '{}')""")
+
+            db.execute("""CREATE TABLE IF NOT EXISTS assets (
+                name TEXT PRIMARY KEY COLLATE NOCASE, uuid TEXT UNIQUE, serial TEXT UNIQUE,
+                purpose TEXT NOT NULL DEFAULT '', CHECK(uuid IS NOT NULL OR serial IS NOT NULL))""")
+
+    def add_asset(self, name, uuid=None, serial=None, boot=None):
+        if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9._-]{0,47}", name):
+            raise ValueError("Use a 1-48 character asset name starting with a letter or digit")
+        claims = {k: fingerprint(k, v) for k, v in (("uuid", uuid), ("serial", serial))
+                  if v is not None}
+        with self.transaction() as db:
+            if boot is not None:
+                if claims:
+                    raise ValueError("Choose a boot or explicit identifiers")
+                row = db.execute("SELECT * FROM boots WHERE id=?", (boot,)).fetchone()
+                if not row or not row["paired"] or not 0 <= time.time() - row["seen"] < ONLINE:
+                    raise ValueError("Choose a currently online, paired boot")
+                claims = json.loads(row["summary"]).get("asset", {})
+                index = AssetIndex(db, int(time.time()))
+                if any(index.live[item] != 1 for item in claims.items()):
+                    raise ValueError("Duplicate online identifiers")
+            if not claims:
+                raise ValueError("Provide valid system identifiers or a boot reporting them")
+            try:
+                db.execute("INSERT INTO assets(name,uuid,serial) VALUES (?,?,?)",
+                           (name, claims.get("uuid"), claims.get("serial")))
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("Asset name or identifier already registered") from exc
+
+    def assets(self):
+        with self.transaction() as db:
+            return [dict(name=r["name"], purpose=r["purpose"],
+                         identifiers=[k for k in ("uuid", "serial") if r[k]])
+                    for r in db.execute("SELECT * FROM assets ORDER BY name")]
+
+    def change_asset(self, action, name, purpose=""):
+        with self.transaction() as db:
+            if action == "asset-remove":
+                cursor = db.execute("DELETE FROM assets WHERE name=?", (name,))
+            else:
+                if action == "asset-assign":
+                    check_purpose(purpose)
+                elif action == "asset-clear":
+                    purpose = ""
+                else:
+                    raise ValueError("Unknown asset action")
+                cursor = db.execute("UPDATE assets SET purpose=? WHERE name=?", (purpose, name))
+            if not cursor.rowcount:
+                raise ValueError("Unknown asset name")
 
     @contextlib.contextmanager
     def transaction(self):
@@ -78,16 +184,28 @@ class Registry:
             db.execute("UPDATE boots SET seen=? WHERE digest=?", (now, digest))
             if row["paired"] and report:
                 db.execute("UPDATE boots SET summary=? WHERE digest=?", (json.dumps(report), digest))
+                if "asset" in report:
+                    result = AssetIndex(db, now).resolve(report["asset"], row["purpose"])
+                    return dict(paired=True, **result)
             return dict(paired=bool(row["paired"]), purpose=row["purpose"])
 
     def listing(self):
         now = int(time.time())
         with self.transaction() as db:
-            rows = db.execute("SELECT * FROM boots ORDER BY id").fetchall()
-        return [dict(id=r["id"], paired=bool(r["paired"]), last_seen=r["seen"],
-                     online=0 <= now - r["seen"] < ONLINE, purpose=r["purpose"],
-                     summary=json.loads(r["summary"])) for r in rows
-                if now - r["seen"] < (RETENTION if r["paired"] else PENDING)]
+            index = AssetIndex(db, now)
+            records = []
+            for row in db.execute("SELECT * FROM boots ORDER BY id"):
+                age = now - row["seen"]
+                if age >= (RETENTION if row["paired"] else PENDING):
+                    continue
+                summary = json.loads(row["summary"])
+                claims = summary.pop("asset", None)
+                record = dict(id=row["id"], paired=bool(row["paired"]), last_seen=row["seen"],
+                              online=0 <= age < ONLINE, purpose=row["purpose"], summary=summary)
+                if claims is not None and record["online"]:
+                    record.update(index.resolve(claims, row["purpose"]))
+                records.append(record)
+            return records
 
     def change(self, action, identifier, purpose=""):
         now = int(time.time())
@@ -106,9 +224,7 @@ class Registry:
             if not row["paired"] or now - row["seen"] >= RETENTION:
                 raise ValueError("Pair this boot first")
             if action == "assign":
-                if not (purpose.strip() and purpose.isascii() and purpose.isprintable()
-                        and len(purpose) <= 160):
-                    raise ValueError("Use 1-160 printable ASCII characters")
+                check_purpose(purpose)
             elif action == "clear":
                 purpose = ""
             else:
@@ -190,6 +306,17 @@ def main():
     serve.add_argument("--key", required=True)
     commands.add_parser("list", help="show registrations as JSON")
     commands.add_parser("watch", help="emit a JSON snapshot on changes")
+    commands.add_parser("asset-list", help="list persistent assets and purposes as JSON")
+    add = commands.add_parser("asset-add", help="register system UUID, serial, or a verified boot")
+    add.add_argument("name")
+    add.add_argument("--uuid")
+    add.add_argument("--serial")
+    add.add_argument("--boot", help="enroll all identifiers reported by a paired online boot")
+    for action in ("asset-assign", "asset-clear", "asset-remove"):
+        cmd = commands.add_parser(action)
+        cmd.add_argument("name")
+        if action == "asset-assign":
+            cmd.add_argument("purpose")
     for action in ("pair", "assign", "clear", "forget"):
         cmd = commands.add_parser(action)
         cmd.add_argument("id")
@@ -201,6 +328,12 @@ def main():
         if args.action == "serve":
             with Server((args.bind, args.port), registry, args.cert, args.key) as server:
                 server.serve_forever()
+        elif args.action == "asset-list":
+            print(json.dumps(registry.assets(), indent=2))
+        elif args.action == "asset-add":
+            registry.add_asset(args.name, args.uuid, args.serial, args.boot)
+        elif args.action.startswith("asset-"):
+            registry.change_asset(args.action, args.name, getattr(args, "purpose", ""))
         elif args.action == "list":
             print(json.dumps(registry.listing(), indent=2))
         elif args.action == "watch":

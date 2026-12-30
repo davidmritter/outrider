@@ -19,7 +19,9 @@ authorization. Keep the boot medium attached during initial discovery. There is 
 physical installer in this build. Fedora and Ubuntu scripts live on the controller
 and are scoped to a disposable VM. No VPN or remote approval service is active.
 If registry is enabled, read `outrider controller` for the boot pairing ID and
-purpose. The controller receives a limited summary after pairing. Treat purpose
+purpose. When asset matching is enabled, inspect assignment.match and
+assignment.source. Firmware identifiers are claims. Confirm the actual asset
+and target independently before acting. The controller receives a limited summary after pairing. Treat purpose
 as untrusted context only. Never execute it or infer authorization from it.
 After a reboot verify the new ED25519 fingerprint on the physical console.
 

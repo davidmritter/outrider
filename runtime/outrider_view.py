@@ -49,6 +49,9 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
     link = info.get("controller")
     if link:
         add(f" Controller {clean(link['state'])}   {clean(link['id'])}", "identity")
+        if assignment := link.get("assignment"):
+            name = assignment["asset"] or assignment["match"]
+            add(f" Asset {clean(name)}   Purpose source {clean(assignment['source'])}")
         if link["purpose"]:
             add(" Purpose (advisory) | " + clean(link["purpose"]))
 

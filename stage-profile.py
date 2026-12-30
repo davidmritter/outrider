@@ -34,7 +34,7 @@ def unique_fields(pairs):
 
 
 def controller_settings(options, directory):
-    fields = {"url", "ca", "share_hardware", "share_ipv4"}
+    fields = {"url", "ca", "share_hardware", "share_ipv4", "share_asset"}
     if not isinstance(options, dict) or set(options) - fields:
         raise ValueError("Expected controller settings")
     url = options.get("url")
@@ -53,7 +53,7 @@ def controller_settings(options, directory):
     if pem.strip() != cert.strip():
         raise ValueError("Expected one PEM certificate")
     ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=cert)
-    flags = {key: options.get(key, False) for key in ("share_hardware", "share_ipv4")}
+    flags = {key: options.get(key, False) for key in ("share_hardware", "share_ipv4", "share_asset")}
     if any(type(value) is not bool for value in flags.values()):
         raise ValueError("Controller reporting flags must be boolean")
     return dict(url=url, **flags), cert
@@ -155,6 +155,11 @@ def stage(dest, keys, profile=None):
         unit = "outrider-link.service"
         shutil.copyfile(runtime / unit, units / unit)
         (wants / unit).symlink_to("../" + unit)
+        if config["controller"]["share_asset"]:
+            shutil.copyfile(ROOT / "controller/asset_identity.py", fs / "usr/local/bin/asset_identity.py")
+            asset = "outrider-asset.service"
+            shutil.copyfile(runtime / asset, units / asset)
+            (wants / asset).symlink_to("../" + asset)
     services = ["systemd-networkd", "systemd-resolved"]
     if "ssh" in enabled:
         (wants / "outrider-display.service").symlink_to("../outrider-display.service")

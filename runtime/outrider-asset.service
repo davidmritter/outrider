@@ -1,0 +1,19 @@
+[Unit]
+Description=Fingerprint Outrider system identifiers
+Before=outrider-link.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Group=outrider-link
+RuntimeDirectory=outrider-asset
+RuntimeDirectoryMode=0750
+UMask=0027
+ExecStart=/usr/bin/python3 -I /usr/local/bin/asset_identity.py
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=

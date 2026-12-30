@@ -104,7 +104,7 @@ class TransportTest(unittest.TestCase):
         spec = dict(version=1, hostname="demo", modules=["controller"], controller=options)
         dest = self.folder / "staged"
         for override in (dict(url="http://local"), dict(url="https://user@host"),
-                         dict(ca="../test.crt"), dict(share_ipv4=1), dict(token="bad")):
+                         dict(share_asset="true"), dict(ca="../test.crt"), dict(share_ipv4=1), dict(token="bad")):
             profile.write_text(json.dumps(spec | dict(controller=options | override)))
             with self.assertRaises(ValueError):
                 stage(dest, self.folder, profile)
@@ -116,7 +116,15 @@ class TransportTest(unittest.TestCase):
         self.assertEqual((etc / "systemd/system/sshd.service").readlink(), Path("/dev/null"))
         public = json.loads((etc / "outrider-profile.json").read_text())
         self.assertEqual(public["controller"], dict(url=options["url"], share_ipv4=False,
-                                                    share_hardware=False))
+                                                    share_hardware=False, share_asset=False))
+
+        self.assertFalse((etc / "systemd/system/outrider-asset.service").exists())
+        profile.write_text(json.dumps(spec | dict(controller=options | dict(share_asset=True))))
+        enabled = self.folder / "asset-profile"
+        stage(enabled, self.folder, profile)
+        fs = enabled / "airootfs"
+        self.assertTrue((fs / "usr/local/bin/asset_identity.py").is_file())
+        self.assertTrue((fs / "etc/systemd/system/multi-user.target.wants/outrider-asset.service").is_symlink())
 
     def test_tls_check_in(self):
         registry = Registry(self.folder / "controller.db")
