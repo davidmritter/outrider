@@ -1,0 +1,27 @@
+[Unit]
+Description=Arch Pilot status and agent messages
+After=pilot-display.service
+Wants=pilot-display.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+User=pilot-console
+DynamicUser=yes
+RuntimeDirectory=pilot-console
+RuntimeDirectoryPreserve=restart
+Environment=TERM=linux
+ExecStart=/usr/local/bin/pilot dashboard
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=

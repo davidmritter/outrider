@@ -1,0 +1,32 @@
+# Arch Pilot roadmap
+
+## 1.0 goal
+
+An independent administrator can build a personalized recovery and provisioning USB from a clean checkout without editing source. An offline machine should still provide useful diagnostics. SSH, VPN enrollment, installer modules and central services are separate choices. The system must work with humans and different agents.
+
+## Milestones
+
+| Version | Planned outcome | Acceptance check |
+| --- | --- | --- |
+| 0.1 | Original private proof of concept | Fedora and Ubuntu handoffs in a disposable VM, hardened virtual USB boot and SSH inventory. Physical results are tracked separately. |
+| 0.2 | Discoverable CLI and live agent guide | A fresh agent finds the guide from login, obtains JSON inventory and status, and can tell which operations require a controller. |
+| 0.3 | Console and agent communication | The console updates without an agent. SSH clients publish progress, warnings and messages. No unauthenticated shell. Test resizing, offline boot and reconnect. |
+| 0.4 | Discovery on one LAN and across VLANs | Optional mDNS and outbound authenticated registration with expiring heartbeats. Discovery alone never grants access. |
+| 0.5 | Diagnostics and backup | Read-only storage inspection, hardware health and verified backups. Match internal disks and boot media by stable identifiers. |
+| 0.6 | Recovery and remote assistance | Linux and Windows data recovery, supported account recovery guidance, local consent, temporary VPN enrollment, revocation and expiry. No reusable administrator VPN secret on media. |
+| 0.7 | Profile-driven builder | Validated configuration selects keys, packages, modules, branding, documentation and optional services. Remove home-lab assumptions from generic code. |
+| 0.8 | Portable media layouts | Hybrid ISO and optional USB data partition with verified offline packages, drivers and explicit persistence choices. |
+| 0.9 | Independent testing | Build on a second administrator's machine, exercise VM and physical compatibility, document signing, upgrades and failure recovery. |
+| 1.0 | Reusable image creation toolkit | Build, verify, flash and use a custom image without project-specific infrastructure or source edits. |
+
+Windows installation and Packer templates remain optional future work. Recovery has priority.
+
+## Current combined 0.2 and 0.3 work
+
+The standard-library runtime now reports interface state, IPv4 addresses, memory, uptime, load, firmware and read-only disk inventory. The CLI describes module dependencies and usage. Console history includes progress, completion, failures and warnings. A dedicated unprivileged tty1 service handles expiring yes/no questions. Authenticated SSH users can opt into a temporary tmux workspace.
+
+Boot-media evidence now includes the Archiso mount and UUID or label matches, with ambiguity reported for clones. Operation IDs isolate concurrent progress and outcomes. Optional offline OpenSSH signatures bind an operator decision to a boot, operation, exact proposal, choice and submission deadline. The live system records decisions without executing work. Local answers remain advisory. A message displayed by an agent must never count as approval.
+
+Disposable BIOS and UEFI guests exercised these paths. Next, test multiple network interfaces, stacked storage and media removal. Define structured plans with stable device identities and independent controller verification before connecting signed decisions to recovery actions.
+
+Before installing on physical hardware, inventory the actual host, select targets by durable identity, identify protected media and verify the plan inside the installer. Keep lab-specific installation paths separate. Test Ubuntu network-only media delivery separately from the verified virtual DVD fallback.

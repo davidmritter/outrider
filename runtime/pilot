@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Arch Pilot local console and agent CLI. No network listener or disk actions."""
+import argparse
+import curses
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+import pilot_decisions as decisions
+from pilot_media import boot_media
+from pilot_view import layout
+from pilot_events import MAILBOX, STATE, answer, question, read_state, record
+
+VERSION = "0.3.0-dev"
+
+GUIDE = Path("/AGENTS.md") if Path(__file__).parent == Path("/usr/local/bin") else Path(__file__).with_name("AGENTS.md")
+
+
+def run(*args):
+    try:
+        return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL,
+                                       timeout=2).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def inventory():
+    raw = run("lsblk", "-Jb", "--properties-by", "udev,none", "-o",
+              "NAME,MAJ:MIN,SIZE,TYPE,MODEL,SERIAL,WWN,TRAN,RO,RM,UUID,LABEL")
+    if not raw:
+        raise RuntimeError("Disk inventory unavailable")
+    result = json.loads(raw)
+    result["boot_media"] = boot_media(result["blockdevices"])
+    return result
+
+
+def snapshot():
+    mem = dict((k.rstrip(":"), int(v)) for k, v, *_ in
+               (line.split() for line in Path("/proc/meminfo").read_text().splitlines()))
+    raw = run("ip", "-j", "address", "show")
+    try:
+        interfaces = [dict(name=d["ifname"], state=d.get("operstate", "UNKNOWN"),
+                           ipv4=[a["local"] for a in d.get("addr_info", [])
+                                 if a["family"] == "inet" and a["scope"] == "global"])
+                      for d in json.loads(raw) if "LOOPBACK" not in d.get("flags", [])]
+    except (ValueError, KeyError, TypeError):
+        interfaces = None
+    addresses = [addr for link in interfaces or [] for addr in link["ipv4"]]
+    key = run("ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub").split()
+    return dict(host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
+                firmware="UEFI" if Path("/sys/firmware/efi").exists() else "BIOS or unknown",
+                uptime_seconds=int(float(Path("/proc/uptime").read_text().split()[0])),
+                memory_mib=mem["MemTotal"] // 1024,
+                used_mib=(mem["MemTotal"] - mem["MemAvailable"]) // 1024,
+                load=round(os.getloadavg()[0], 2),
+                ssh=run("systemctl", "is-active", "sshd") or "unconfirmed",
+                fingerprint=key[1] if len(key) > 1 else "unavailable",
+                ram_copy=Path("/run/archiso/copytoram/airootfs.sfs").is_file())
+
+
+def sample():
+    try:
+        devices = inventory()
+    except (ValueError, RuntimeError):
+        devices = None
+    return snapshot(), devices
+
+
+def dashboard(screen, folder):
+    curses.curs_set(0)
+    screen.timeout(250)
+    styles = dict(plain=0, title=curses.A_REVERSE | curses.A_BOLD, section=curses.A_REVERSE,
+                  identity=curses.A_BOLD, warning=curses.A_BOLD | curses.A_REVERSE)
+    if curses.has_colors():
+        curses.start_color()
+        for index, (style, fg, bg) in enumerate((
+                ("title", curses.COLOR_BLACK, curses.COLOR_CYAN),
+                ("section", curses.COLOR_WHITE, curses.COLOR_BLUE),
+                ("identity", curses.COLOR_CYAN, curses.COLOR_BLACK),
+                ("warning", curses.COLOR_BLACK, curses.COLOR_YELLOW)), 1):
+            curses.init_pair(index, fg, bg)
+            styles[style] = curses.color_pair(index)
+    local = folder != STATE or (os.ttyname(0) == "/dev/tty1" and
+                                os.environ.get("RUNTIME_DIRECTORY") == str(MAILBOX))
+    refresh = repaint = offset = 0
+    info = pending = None
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        while True:
+            if pending and pending.done():
+                info, disks = pending.result()
+                pending = None
+                refresh = time.monotonic() + 2
+            if pending is None and time.monotonic() >= refresh:
+                pending = worker.submit(sample)
+            h, w = screen.getmaxyx()
+            visible = None
+            rows = [(" ARCH PILOT   |   Reading system status", "title")]
+            if info:
+                state = read_state(folder)
+                state["request"] = question(folder, state)
+                rows, visible = layout(info, disks, state, w, h, VERSION, local, offset)
+            # UEFI may share tty1 with systemd. Its output invalidates curses'
+            # cached screen even if none of our own lines have changed.
+            if local and time.monotonic() >= repaint:
+                screen.clearok(True)
+                repaint = time.monotonic() + 5
+            screen.erase()
+            for row, (line, style) in enumerate(rows):
+                try:
+                    screen.addnstr(row, 0, line.ljust(w-1), max(0, w-1), styles[style])
+                except curses.error:
+                    pass  # terminal resized during redraw
+            screen.refresh()
+            key = screen.getch()
+            if key in (ord("q"), 27):
+                return
+            if key == 12:  # Ctrl-L
+                screen.clearok(True)
+            elif key == curses.KEY_UP:
+                offset = min(offset + 1, 500)
+            elif key == curses.KEY_DOWN:
+                offset = max(0, offset - 1)
+            elif key == curses.KEY_END:
+                offset = 0
+            elif visible and key in tuple(b"yYnN"):
+                answer(folder, visible, "yes" if key in b"yY" else "no")
+
+
+DESCRIPTIONS = {
+    "help": "Show command descriptions and the live guide",
+    "inventory": "List block devices without mounting them",
+    "capabilities": "Describe commands and runtime dependencies",
+    "dashboard": "Watch local telemetry and agent reports",
+    "messages": "Read up to 50 recent events",
+    "status": "Read system and agent state, or publish a status",
+    "message": "Append a message or warning",
+    "progress": "Report running work with a percentage",
+    "propose": "Request an operator signature for an exact proposal",
+    "challenge": "Emit the exact bytes to review and sign",
+    "decide": "Verify a detached operator signature from stdin",
+    "start": "Start an independent operation and return its ID",
+    "operations": "List running and recent operations or read one ID",
+    "finish": "Report successful completion",
+    "fail": "Report failure and append a warning",
+    "ask": "Ask one advisory yes/no question (160 characters)",
+    "response": "Poll the latest question by ID",
+    "cancel": "Cancel a pending question by ID",
+    "workspace": "Open a split dashboard and shell in an interactive root SSH login",
+}
+
+
+def workspace():
+    if not (os.geteuid() == 0 and os.environ.get("SSH_CONNECTION") and
+            sys.stdin.isatty() and sys.stdout.isatty() and
+            os.ttyname(0) == os.environ.get("SSH_TTY")):
+        raise RuntimeError("Use an interactive root SSH login")
+    if not shutil.which("tmux"):
+        raise RuntimeError("tmux unavailable")
+    # A private server per login. Close both panes when the client disconnects.
+    os.execlp("tmux", "tmux", "-L", f"pilot-{os.getpid()}", "-f", "/dev/null",
+              "new-session", "-s", "pilot", "/usr/local/bin/pilot dashboard",
+              ";", "split-window", "-v", "-p", "40", "/bin/bash -l",
+              ";", "set-option", "destroy-unattached", "on")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=VERSION)
+    parser.add_argument("--state-dir", type=Path, default=STATE, help="local development state directory")
+    commands = parser.add_subparsers(dest="action", required=True)
+    for name, description in DESCRIPTIONS.items():
+        p = commands.add_parser(name, help=description, description=description)
+        if name in ("propose", "challenge", "decide"):
+            p.add_argument("op")
+            if name == "propose":
+                p.add_argument("text")
+            else:
+                p.add_argument("choice", choices=["approve", "deny"])
+        if name == "operations":
+            p.add_argument("id", nargs="?")
+        if name in ("message", "progress", "finish", "fail"):
+            p.add_argument("--op", help="running operation ID")
+        if name == "progress":
+            p.add_argument("percent", type=int, metavar="0-100")
+        if name == "message":
+            p.add_argument("--warning", action="store_true")
+        if name in ("ask", "propose"):
+            p.add_argument("--ttl", type=int, default=120, help="seconds, 5 to 3600")
+        if name in ("cancel", "response"):
+            p.add_argument("id")
+        if name in ("start", "progress", "message", "status", "finish", "fail", "ask"):
+            p.add_argument("text", nargs="?" if name == "status" else None)
+    args = parser.parse_args()
+    action = args.action
+    folder = args.state_dir
+    if action == "help":
+        parser.print_help()
+        print(GUIDE.read_text())
+        return
+    if action == "dashboard":
+        curses.wrapper(dashboard, folder)
+        return
+    if action == "workspace":
+        workspace()
+        return
+    if action == "capabilities":
+        modules = {}
+        for name, binaries in {"storage": ["lsblk"], "network": ["ip"],
+                               "identity": ["ssh-keygen"], "workspace": ["tmux"]}.items():
+            missing = [b for b in binaries if not shutil.which(b)]
+            modules[name] = dict(available=not missing, missing=missing)
+        modules["workspace"]["requires"] = "interactive root SSH login"
+        data = dict(version=VERSION, commands=list(commands.choices), agent_guide=str(GUIDE),
+                    usage={k: v.format_usage().strip() for k, v in commands.choices.items()},
+                    descriptions=DESCRIPTIONS, modules=modules,
+                    decisions=dict(available=decisions.available(), namespace=decisions.NAMESPACE,
+                                   signer="operator", executes_actions=False),
+                    requests=dict(advisory=True, choices=["yes", "no"], max_pending=1,
+                                  statuses=["pending", "answered", "expired", "cancelled"]),
+                    installers_on_device=[], physical_install=False, vpn=False, registry=False)
+    elif action == "inventory":
+        data = inventory()
+    elif action == "challenge":
+        item = read_state(folder)["operations"].get(args.op, {})
+        sys.stdout.buffer.write(decisions.payload(item, args.choice))
+        return
+    elif action == "decide":
+        data = record(folder, action, args.choice, op=args.op, signature=sys.stdin.buffer.read(4097))
+    elif action == "operations":
+        data = read_state(folder)["operations"]
+        if args.id is not None:
+            if args.id not in data:
+                parser.error("Unknown operation")
+            data = data[args.id]
+    elif action == "messages":
+        data = read_state(folder)["messages"]
+    elif action == "response":
+        data = question(folder, read_state(folder))
+        if not data or data["id"] != args.id:
+            parser.error("Unknown or superseded question")
+    elif action == "status" and args.text is None:
+        state = read_state(folder)
+        state["request"] = question(folder, state)
+        system, disks = sample()
+        system["boot_media"] = disks["boot_media"] if disks else dict(status="unavailable", candidates=[])
+        data = dict(system=system, **state)
+    else:
+        percent = getattr(args, "percent", None)
+        if percent is not None and not 0 <= percent <= 100:
+            parser.error("percent must be between 0 and 100")
+        ttl = getattr(args, "ttl", 120)
+        if not 5 <= ttl <= 3600:
+            parser.error("ttl must be between 5 and 3600 seconds")
+        data = record(folder, action, args.id if action == "cancel" else args.text,
+                      percent, getattr(args, "warning", False), ttl, getattr(args, "op", None))
+        if action not in ("ask", "cancel", "start", "propose"):
+            return
+    print(json.dumps(data, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, curses.error) as exc:
+        sys.exit(f"pilot: {exc}")

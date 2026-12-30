@@ -1,0 +1,19 @@
+#!/bin/bash
+# Validate the one boot's ED25519 fingerprint before authenticating.
+set -euo pipefail
+cd "$(dirname "$0")"
+ip=${1:?Supply the IPv4 address printed on the Arch Pilot console}
+fp=${2:?Supply the SHA256 fingerprint printed on the same console}
+python3 -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1])' "$ip"
+[[ $fp =~ ^SHA256:[a-zA-Z0-9+/]{43}$ ]] || { echo "Invalid fingerprint" >&2; exit 1; }
+test -f run/usb
+known=$(mktemp run/physical.XXXXXX)
+trap 'rm -f "$known"' EXIT
+port=22
+if [[ $ip == 127.0.0.1 ]]; then port=22252; fi
+ssh-keyscan -p "$port" -T 5 -t ed25519 "$ip" > "$known"
+[[ $(ssh-keygen -lf "$known" | awk '{print $2}') == "$fp" ]] || { echo "Host key mismatch" >&2; exit 1; }
+shift 2
+if (($#==0)); then set -- pilot-inventory; fi
+ssh -p "$port" -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile="$known" -o GlobalKnownHostsFile=/dev/null -i run/usb root@"$ip" "$@"

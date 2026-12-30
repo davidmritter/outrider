@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+mkdir -p run cache/usb
+[[ -e run/usb ]] || ssh-keygen -q -t ed25519 -f run/usb -N '' -C pilot-usb
+cd cache
+export PATH="$PWD/bin:$PATH"
+sha512sum -c airootfs.sha512
+unsquashfs -no-progress -pf live.pf airootfs.sfs
+python3 ../usb-root.py
+mkdir -p empty
+mksquashfs empty usb/airootfs.sfs -root-mode 755 -root-uid 0 -root-gid 0 -pf usb.pf -noappend -no-progress -comp zstd -b 1M -Xcompression-level 5 -processors 4
+(cd usb; sha512sum airootfs.sfs >airootfs.sha512)
+cd ..
+PILOT_USB=1 ./pack.sh
