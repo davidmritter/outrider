@@ -1,0 +1,8 @@
+[Unit]
+Description=Display the temporary SSH fingerprint
+After=sshd.service
+Wants=sshd.service
+Before=getty@tty1.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/outrider-display

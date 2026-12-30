@@ -1,16 +1,33 @@
 #!/bin/bash
+# Run on Arch Linux with archiso installed. Never write to a block device here.
 set -euo pipefail
 cd "$(dirname "$0")"
+for tool in mkarchiso python3 ssh-keygen xorriso; do
+    command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
+done
 umask 077
-mkdir -p run cache/usb
-[[ -e run/usb ]] || ssh-keygen -q -t ed25519 -f run/usb -N '' -C outrider-usb
-cd cache
-export PATH="$PWD/bin:$PATH"
-sha512sum -c airootfs.sha512
-unsquashfs -no-progress -pf live.pf airootfs.sfs
-python3 ../usb-root.py
-mkdir -p empty
-mksquashfs empty usb/airootfs.sfs -root-mode 755 -root-uid 0 -root-gid 0 -pf usb.pf -noappend -no-progress -comp zstd -b 1M -Xcompression-level 5 -processors 4
-(cd usb; sha512sum airootfs.sfs >airootfs.sha512)
-cd ..
-OUTRIDER_USB=1 ./pack.sh
+mkdir -p run cache
+for file in cache/outrider-usb.iso{,.sha256,.packages}; do
+    [[ ! -e $file && ! -L $file ]] || { echo "Move $file aside before rebuilding." >&2; exit 1; }
+done
+if [[ ! -e run/usb.pub && ! -e run/usb ]]; then
+    echo 'Creating a dedicated login key in run/usb. Keep it private.'
+    ssh-keygen -q -t ed25519 -f run/usb -N '' -C outrider-usb
+fi
+build=$(mktemp -d "$PWD/cache/build.XXXXXXXX")
+echo "Staging Outrider in $build"
+# The private parent protects the staging tree. Files on the ISO must be readable.
+umask 022
+python3 stage-profile.py "$build/profile"
+mkarchiso -v -r -m iso -w "$build/work" -o "$build/out" "$build/profile"
+images=("$build"/out/outrider-*-x86_64.iso)
+[[ ${#images[@]} == 1 && -f ${images[0]} ]]
+umask 077
+xorriso -osirrox on -indev "${images[0]}" -extract /arch/pkglist.x86_64.txt "$build/packages"
+chmod 600 "${images[0]}" "$build/packages"
+mv "$build/packages" cache/outrider-usb.iso.packages
+mv "${images[0]}" cache/outrider-usb.iso
+(cd cache && sha256sum outrider-usb.iso >outrider-usb.iso.sha256)
+rm -r -- "$build/profile"
+rmdir "$build/out" "$build"
+echo 'Built cache/outrider-usb.iso. Run ./usb-check.sh before booting.'

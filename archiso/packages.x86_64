@@ -1,0 +1,13 @@
+base
+iproute2
+kexec-tools
+linux
+linux-firmware
+mkinitcpio
+mkinitcpio-archiso
+openssh
+pv
+python
+syslinux
+tmux
+util-linux

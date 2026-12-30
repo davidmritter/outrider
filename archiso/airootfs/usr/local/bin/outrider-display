@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+key=/etc/ssh/ssh_host_ed25519_key.pub
+fp=$(ssh-keygen -lf "$key" | awk '{print $2}')
+printf 'ED25519  %s\nVerify this fingerprint on the controller. No automatic disk writes.\n\n' "$fp" >> /etc/issue
