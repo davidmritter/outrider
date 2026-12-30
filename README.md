@@ -91,18 +91,33 @@ python3 -m unittest discover -s tests -v
 python3 test-safety.py
 ```
 
-### Experimental image build
+### Native Archiso build
 
-The local preview above is the easiest way to try Outrider. Building the image currently depends on a specific Archiso snapshot and kexec-tools package. These may rotate off mirrors. The boot UUID in `pack.sh` must match the source image. Do not substitute another snapshot without checking the boot configuration.
+Use a current x86-64 Arch Linux builder with `archiso`, `python`, `openssh`, an initialized Arch package keyring and working mirrors. The native profile was tested with Archiso 92 in a disposable Arch VM. Allow at least 8 GiB of working space on a Linux filesystem plus room for pacman's package cache. Run as a regular user where [mkarchiso](https://man.archlinux.org/man/mkarchiso.1.en) supports user namespaces and subordinate UID/GID mappings. A disposable, dedicated builder VM can also run the build as root.
 
-1. On an Arch builder with archlinux-keyring and GnuPG installed, run `./fetch.sh` to download and verify the pinned ISO. Set `ARCH_URL` to a mirror directory containing that snapshot and its signature if necessary.
-2. Generate a dedicated development key with `mkdir -p run && chmod 700 run && ssh-keygen -t ed25519 -f run/usb`. Keep the private key on the controller. Boot the stock ISO in a disposable VM. Copy only `prepare-root.sh` and `usb.pub` into an empty Linux work directory with at least 6 GiB free in the guest.
-3. In that directory as root, run `bash prepare-root.sh usb.pub`. It expects the Archiso files at `/run/archiso/bootmnt` or a directory specified by `BASE`. Return `airootfs.sfs` and `airootfs.sha512` to the controller's `cache/` directory.
-4. On the controller, with squashfs-tools and xorriso installed, run `./build-usb` followed by `./usb-check.sh`. Test `cache/outrider-usb.iso` as read-only media in a disposable VM. Verify its ED25519 fingerprint against the guest console before connecting. Use `./connect-usb ADDRESS SHA256:FINGERPRINT 'outrider status'` with the actual address and complete fingerprint.
+1. Put one Ed25519 login **public** key in `run/usb.pub`. The private key can stay on a separate controller. If neither key exists, the wrapper generates a dedicated pair with an unencrypted private key in `run/usb`. Protect it like a root credential. Optionally add a different decision key in `run/approver.pub`.
+2. From the checkout, run
+
+   ```sh
+   ./build-usb
+   ./usb-check.sh
+   ```
+
+3. Boot `cache/outrider-usb.iso` as read-only media in an isolated VM. Verify the complete ED25519 fingerprint against tty1 before authenticating. On the controller, `./connect-usb ADDRESS SHA256:FINGERPRINT 'outrider status'` uses `run/usb`. The helper uses port 22252 for 127.0.0.1 and 22 elsewhere.
+
+The wrapper creates a fresh profile under `cache/`, stages the runtime and public keys, then runs `mkarchiso`. It needs no downloaded installer ISO or prepared root filesystem. The output includes `outrider-usb.iso.sha256` and `outrider-usb.iso.packages`. Move all three artifacts aside before rebuilding. The manifest records resolved versions for comparison. Builds follow the configured Arch repositories and are not pinned. Network-free builds need a local mirror with signed packages and repository databases. Boot and local inspection work offline.
+
+Edit `archiso/packages.x86_64` for packages and `archiso/airootfs/` for live system files. Keep credentials out of that tree. To inspect a generated profile separately, run `python3 stage-profile.py cache/review-profile` with an existing public key and a new destination. Never boot or distribute a build without verifying it. The image is unsigned and Secure Boot is untested.
+
+### Native image validation
+
+The same image booted unattended in two disposable x86-64 QEMU guests with 5 GiB RAM, no installation disks and restricted networking. SeaBIOS used a virtual CD-ROM with the network initially disconnected. OVMF used read-only USB mass storage. Both copied to RAM, displayed their boot source and a distinct host fingerprint, and ran the unprivileged dashboard with no failed units. BIOS acquired DHCP after reconnect. SSH tests checked the effective key-only policy, rejected an unrelated key, exercised the CLI, collected tty1 replies and verified a signed denial while rejecting changed and replayed decisions.
+
+The test image included linux-firmware. Initramfs generation still warned about possible missing firmware for some storage, network and USB controllers. Verify support on the intended hardware separately. No physical installation was tested.
 
 Keep `run/` and `cache/` private. Never publish personalized images, device inventories or unredacted logs. The optional `flash-usb.py` utility can destroy data. It is unnecessary for VM tests.
 
-## Development smoke test
+## Earlier remastered image tests
 
 A diskless x86-64 QEMU guest booted a separate development build with SeaBIOS, 5 GiB RAM and restricted user-mode networking. With the virtual cable disconnected, tty1 showed the down interface and no IPv4 address. Reconnecting brought up DHCP. After checking the ED25519 fingerprint against tty1, the controller published progress, a warning and a question. A keyboard answer appeared in the matching SSH response. The SSH workspace displayed the dashboard and shell together, updated on completion and left no tmux server after detach.
 

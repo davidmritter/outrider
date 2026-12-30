@@ -23,6 +23,8 @@ Windows installation and Packer templates remain optional future work. Recovery 
 
 ## Current combined 0.2 and 0.3 work
 
+The native x86-64 Archiso profile now builds the USB image directly from Arch packages with Syslinux and systemd-boot. The build emits a package manifest. Validated administrator configuration, pinned inputs and release signing remain future work.
+
 The standard-library runtime now reports interface state, IPv4 addresses, memory, uptime, load, firmware and read-only disk inventory. The CLI describes module dependencies and usage. Console history includes progress, completion, failures and warnings. A dedicated unprivileged tty1 service handles expiring yes/no questions. Authenticated SSH users can opt into a temporary tmux workspace.
 
 Boot-media evidence now includes the Archiso mount and UUID or label matches, with ambiguity reported for clones. Operation IDs isolate concurrent progress and outcomes. Optional offline OpenSSH signatures bind an operator decision to a boot, operation, exact proposal, choice and submission deadline. The live system records decisions without executing work. Local answers remain advisory. A message displayed by an agent must never count as approval.
