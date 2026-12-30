@@ -1,6 +1,6 @@
 # Outrider
 
-> **Early alpha · 0.4.4 in development**
+> **Early alpha · 0.4.5 in development**
 > Test in disposable virtual machines. The image is unsigned, SSH access grants root privileges, and writing an image erases the selected drive. Keep real disks and production credentials out of testing.
 
 Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An administrator or software agent can inspect hardware over key-only SSH, report progress to the person at the machine and request feedback. The local dashboard works offline. No cloud account or AI provider is required.
@@ -8,6 +8,23 @@ Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An 
 This source preview includes the runtime, image builder and tests. The original Fedora and Ubuntu experiments used a dedicated virtual lab. Those installers and machine-specific settings are excluded. There is no general-purpose OS installer or prebuilt image in this alpha.
 
 [Roadmap](ROADMAP.md) · [Live guide](runtime/AGENTS.md) · [Builder instructions](AGENTS.md) · [GPL-3.0-only](LICENSE)
+
+## Try the dashboard first
+
+On Linux with Git, Python 3.10+ (including SQLite) and a desktop browser, run these commands as your regular user. No Arch installation, root access, ISO, SSH key or package installation is needed if you have those tools.
+
+```sh
+git clone https://github.com/davidmritter/outrider.git
+cd outrider
+./controller/outrider_controller.py web --demo
+```
+
+1. Open the private link printed in the terminal on the same computer. Keep the terminal open.
+2. Select **Pair** on the pending boot. Enter the sample console ID printed above the link.
+3. Select **Set purpose**, enter `Check recovery options` and save. Look for the change under **Audit**. The sample fleet is temporary and runs no commands on machines.
+4. Choose **End session**, then press Ctrl+C in the terminal. Restart the demo if you reload the page or the link expires.
+
+To explore further, [preview the live terminal locally](#try-the-runtime-locally), [connect a real controller](controller/README.md#web-dashboard) or [build an image](#native-archiso-build) for a disposable VM. Feedback on confusing steps is welcome in [GitHub issues](https://github.com/davidmritter/outrider/issues). Leave out private links, keys, machine details and raw logs.
 
 The CLI is `outrider`. Use a fresh build and state directory when switching versions. Signed decisions use the `outrider-decision-v1` namespace and must be requested again after a rebuild.
 

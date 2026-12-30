@@ -2,6 +2,28 @@
 
 This optional alpha service accepts outbound HTTPS check-ins on a trusted management network. The local operator CLI and agents on the controller can watch boots and assign advisory purposes. Existing profiles do not contact it. SSH access, signed decisions and provisioning remain separate.
 
+## Web dashboard
+
+To try a synthetic fleet first, run `./controller/outrider_controller.py web --demo` from the checkout on Linux with Python 3.10+ and SQLite. It creates a temporary controller, ignores the real socket and state, and simulates check-ins. Stop with Ctrl+C to remove the temporary directory.
+
+For live use, [start the controller](#start-a-controller) with the same version of the code. In a separate terminal on the controller host, run these commands as the Linux operator who will use the browser.
+
+```sh
+./controller/outrider_controller.py whoami
+./controller/outrider_controller.py web
+```
+
+If the service uses a custom management socket, put `--socket /path/to/control.sock` before both subcommands. If access fails, check that the service is running, the socket is accessible and your account has a [role](#roles). Restart an older service after upgrading so it understands reverse audit pagination.
+
+Open the printed link on the same machine within five minutes. It grants access as the launching account. Keep it private. The browser removes the single-use fragment and keeps the session token in memory for up to eight hours. Use the dashboard’s **Refresh** button. Reloading the browser loses the session. Choose **End session** to invalidate it, then Ctrl+C to stop the listener. Run the command again for a fresh link.
+
+- **Boots** refreshes every 15 seconds while visible and pauses updates during editing. Check the full ID on the target console before pairing. Allow a few heartbeats for the summary and advisory purpose to appear. A purpose never starts work.
+- **Assets** lists persistent matches and default purposes. Admins can enroll a verified boot reporting identifiers or register an asset in advance. Clearing a boot override restores any applicable asset default.
+- **Access** lets admins review Linux account grants, replace roles and revoke access. Every operation goes through the existing authenticated socket. A change takes effect on the next request.
+- **Audit** starts with changes and failed requests, newest first. Choose **Include successful reads** to see everything, including automatic refreshes. The filter only affects display. Refreshes add audit rows, so close idle sessions and plan storage accordingly.
+
+The web command listens only on HTTP at `127.0.0.1` on an automatic port (or `web --port 8765`). Use a trusted local browser. Keep this single-user alpha listener off shared networks and reverse proxies. Neither the guest image nor `serve` starts a web dashboard. The HTTPS check-in port remains separate.
+
 ## Operator authentication
 
 The controller uses local Linux accounts. Its management socket reads [kernel peer credentials](https://man7.org/linux/man-pages/man7/unix.7.html) and checks the UID and account name against a stored role on every operation. The client sends no passwords, API tokens or trusted username. The HTTPS listener accepts guest check-ins only. A guest's boot identity, an SSH login on the guest and a controller account are independent.
