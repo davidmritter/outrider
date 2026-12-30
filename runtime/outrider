@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Arch Pilot local console and agent CLI. No network listener or disk actions."""
+"""Outrider local console and agent CLI. No network listener or disk actions."""
 import argparse
 import curses
 from concurrent.futures import ThreadPoolExecutor
@@ -12,10 +12,10 @@ import subprocess
 import sys
 import time
 
-import pilot_decisions as decisions
-from pilot_media import boot_media
-from pilot_view import layout
-from pilot_events import MAILBOX, STATE, answer, question, read_state, record
+import outrider_decisions as decisions
+from outrider_media import boot_media
+from outrider_view import layout
+from outrider_events import MAILBOX, STATE, answer, question, read_state, record
 
 VERSION = "0.3.0-dev"
 
@@ -100,7 +100,7 @@ def dashboard(screen, folder):
                 pending = worker.submit(sample)
             h, w = screen.getmaxyx()
             visible = None
-            rows = [(" ARCH PILOT   |   Reading system status", "title")]
+            rows = [(" OUTRIDER   |   Reading system status", "title")]
             if info:
                 state = read_state(folder)
                 state["request"] = question(folder, state)
@@ -163,8 +163,8 @@ def workspace():
     if not shutil.which("tmux"):
         raise RuntimeError("tmux unavailable")
     # A private server per login. Close both panes when the client disconnects.
-    os.execlp("tmux", "tmux", "-L", f"pilot-{os.getpid()}", "-f", "/dev/null",
-              "new-session", "-s", "pilot", "/usr/local/bin/pilot dashboard",
+    os.execlp("tmux", "tmux", "-L", f"outrider-{os.getpid()}", "-f", "/dev/null",
+              "new-session", "-s", "outrider", "/usr/local/bin/outrider dashboard",
               ";", "split-window", "-v", "-p", "40", "/bin/bash -l",
               ";", "set-option", "destroy-unattached", "on")
 
@@ -268,4 +268,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, RuntimeError, curses.error) as exc:
-        sys.exit(f"pilot: {exc}")
+        sys.exit(f"outrider: {exc}")

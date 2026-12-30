@@ -22,8 +22,8 @@ AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 CONFIG
-echo arch-pilot > "$root/etc/hostname"
-install -Dm755 /dev/stdin "$root/usr/local/bin/pilot-inventory" <<'INVENTORY'
+echo outrider > "$root/etc/hostname"
+install -Dm755 /dev/stdin "$root/usr/local/bin/outrider-inventory" <<'INVENTORY'
 #!/bin/bash
 set -e
 lsblk -Jbd -o NAME,SIZE,TYPE,MODEL,SERIAL,TRAN,RO,RM

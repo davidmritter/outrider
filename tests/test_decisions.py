@@ -6,8 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-import pilot_decisions as decisions
-from pilot_events import answer, read_state, record
+import outrider_decisions as decisions
+from outrider_events import answer, read_state, record
 
 
 class DecisionsTest(unittest.TestCase):

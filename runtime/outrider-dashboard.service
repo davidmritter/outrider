@@ -1,16 +1,16 @@
 [Unit]
-Description=Arch Pilot status and agent messages
-After=pilot-display.service
-Wants=pilot-display.service
+Description=Outrider status and agent messages
+After=outrider-display.service
+Wants=outrider-display.service
 ConditionPathExists=/dev/tty1
 
 [Service]
-User=pilot-console
+User=outrider-console
 DynamicUser=yes
-RuntimeDirectory=pilot-console
+RuntimeDirectory=outrider-console
 RuntimeDirectoryPreserve=restart
 Environment=TERM=linux
-ExecStart=/usr/local/bin/pilot dashboard
+ExecStart=/usr/local/bin/outrider dashboard
 StandardInput=tty
 StandardOutput=tty
 StandardError=journal

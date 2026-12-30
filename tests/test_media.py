@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from pilot_media import identify
+from outrider_media import identify
 
 
 class BootMediaTest(unittest.TestCase):

@@ -12,21 +12,25 @@ import time
 import unittest
 from pathlib import Path
 
-PILOT = Path(__file__).resolve().parents[1] / "runtime/pilot"
+OUTRIDER = Path(__file__).resolve().parents[1] / "runtime/outrider"
 
 
-class PilotTest(unittest.TestCase):
+class OutriderTest(unittest.TestCase):
     def setUp(self):
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
-        self.cmd = [PILOT, "--state-dir", state.name]
+        self.cmd = [OUTRIDER, "--state-dir", state.name]
 
     def call(self, *args):
         return subprocess.check_output([*self.cmd, *args], text=True)
 
     def test_guide(self):
         self.assertIn("physical installer", self.call("help"))
-        self.assertFalse(json.loads(self.call("capabilities"))["physical_install"])
+        caps = json.loads(self.call("capabilities"))
+        self.assertFalse(caps["physical_install"])
+        self.assertEqual(caps["decisions"]["namespace"], "outrider-decision-v1")
+        self.assertIn("outrider inventory", caps["usage"]["inventory"])
+        self.assertIn("Outrider live environment", self.call("help"))
 
     def test_messages(self):
         self.call("progress", "41", "Inspecting")
@@ -55,7 +59,7 @@ class PilotTest(unittest.TestCase):
         proc = subprocess.Popen([*self.cmd, "dashboard"], stdin=slave, stdout=slave,
                                 stderr=slave, env=dict(os.environ, TERM="linux"))
         try:
-            for phrase in (b"ARCH PILOT", b"ScreenProbe", b"ReplyProbe"):
+            for phrase in (b"OUTRIDER", b"ScreenProbe", b"ReplyProbe"):
                 if phrase == b"ScreenProbe":
                     self.call("message", "ScreenProbe")
                 if phrase == b"ReplyProbe":

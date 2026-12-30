@@ -4,7 +4,7 @@ import math
 import textwrap
 import time
 
-from pilot_events import clean
+from outrider_events import clean
 
 
 def network(info):
@@ -29,7 +29,7 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
             text = text[:max(0, w-3)] + "..."[:w]
         rows.append((text, style))
 
-    add(f" ARCH PILOT   {version}   {clean(info['host'])}   "
+    add(f" OUTRIDER   {version}   {clean(info['host'])}   "
         f"up {datetime.timedelta(seconds=info['uptime_seconds'])}", "title")
     if w < 39 or height < 10:
         add(" Enlarge to 40 x 10", "warning")
@@ -79,13 +79,13 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
             add(f" {clean(d['name']):<10} {int(d['size'])/2**30:7.1f} GiB  "
                 f"{clean(d['tran'] or '-'):<5}  {'RO' if d['ro'] else 'RW'}  {clean(d['model'] or '-')}")
         if len(devices) > limit:
-            add(f" + {len(devices)-limit} more   |   pilot inventory")
+            add(f" + {len(devices)-limit} more   |   outrider inventory")
 
     active = [v for v in state.get("operations", {}).values() if v["phase"] == "running"]
     phase = state.get("phase", "idle")
     show_global = not active or phase != "idle"
     if active and height - len(rows) >= (6 if show_global else 2):
-        add(f" RUNNING   |   {len(active)}   |   pilot operations", "section")
+        add(f" RUNNING   |   {len(active)}   |   outrider operations", "section")
         room = max(1, height - len(rows) - (4 if show_global else 2))
         for item in active[:min(5, room)]:
             progress = "-" if item["percent"] is None else str(item["percent"]) + "%"

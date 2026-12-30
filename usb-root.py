@@ -6,10 +6,11 @@ if not key.startswith('ssh-ed25519 ') or '\n' in key: sys.exit('Invalid public k
 shadow=subprocess.check_output(['sqfscat','airootfs.sfs','etc/shadow']).decode()
 if not shadow.startswith('root::'): sys.exit('Unexpected shadow format')
 files={
+ 'etc/hostname':('644','outrider\n'),
  'etc/shadow':('400',shadow.replace('root::','root:!:')),
  'root/.ssh/authorized_keys':('600',key+'\n'),
  'etc/issue':('644',r"""
-Arch Pilot    |    SSH inventory and recovery
+Outrider    |    SSH inventory and recovery
 IPv4   \4
 """),
  'etc/ssh/sshd_config.d/10-archiso.conf':('600','''PermitRootLogin prohibit-password
@@ -24,16 +25,16 @@ AllowUsers root
 HostKey /etc/ssh/ssh_host_ed25519_key
 '''),
  'etc/cloud/cloud-init.disabled':('644','disabled\n'),
- 'etc/systemd/system/pilot-display.service':('644','''[Unit]
+ 'etc/systemd/system/outrider-display.service':('644','''[Unit]
 Description=Display the temporary SSH fingerprint
 After=sshd.service
 Wants=sshd.service
 Before=getty@tty1.service
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/pilot-display
+ExecStart=/usr/local/bin/outrider-display
 '''),
- 'usr/local/bin/pilot-display':('755','''#!/bin/bash
+ 'usr/local/bin/outrider-display':('755','''#!/bin/bash
 set -eu
 key=/etc/ssh/ssh_host_ed25519_key.pub
 fp=$(ssh-keygen -lf "$key" | awk '{print $2}')
@@ -42,15 +43,15 @@ printf 'ED25519  %s\\nVerify this fingerprint on the controller. No automatic di
 }
 runtime = P('../runtime')
 files.update({
- 'etc/systemd/system/getty@tty1.service.d/20-pilot.conf': ('644', '[Unit]\nConditionPathExists=!/usr/local/bin/pilot\n'),
+ 'etc/systemd/system/getty@tty1.service.d/20-outrider.conf': ('644', '[Unit]\nConditionPathExists=!/usr/local/bin/outrider\n'),
  'AGENTS.md': ('644', (runtime/'AGENTS.md').read_text()),
- 'etc/motd': ('644', 'Arch Pilot | Run pilot help or read /AGENTS.md before acting.\n'),
- 'usr/local/bin/pilot': ('755', (runtime/'pilot').read_text()),
- 'usr/local/bin/pilot_events.py': ('644', (runtime/'pilot_events.py').read_text()),
- 'usr/local/bin/pilot_view.py': ('644', (runtime/'pilot_view.py').read_text()),
- 'usr/local/bin/pilot_decisions.py': ('644', (runtime/'pilot_decisions.py').read_text()),
- 'usr/local/bin/pilot_media.py': ('644', (runtime/'pilot_media.py').read_text()),
- 'etc/systemd/system/pilot-dashboard.service': ('644', (runtime/'pilot-dashboard.service').read_text()),
+ 'etc/motd': ('644', 'Outrider | Run outrider help or read /AGENTS.md before acting.\n'),
+ 'usr/local/bin/outrider': ('755', (runtime/'outrider').read_text()),
+ 'usr/local/bin/outrider_events.py': ('644', (runtime/'outrider_events.py').read_text()),
+ 'usr/local/bin/outrider_view.py': ('644', (runtime/'outrider_view.py').read_text()),
+ 'usr/local/bin/outrider_decisions.py': ('644', (runtime/'outrider_decisions.py').read_text()),
+ 'usr/local/bin/outrider_media.py': ('644', (runtime/'outrider_media.py').read_text()),
+ 'etc/systemd/system/outrider-dashboard.service': ('644', (runtime/'outrider-dashboard.service').read_text()),
 })
 approver = P('../run/approver.pub')
 if approver.exists():
@@ -63,8 +64,10 @@ if approver.exists():
         sys.exit('Invalid approver key')
     if raw == base64.b64decode(key.split()[1]):
         sys.exit('Use a decision key separate from the SSH login key')
-    files['etc/pilot-approvers'] = ('644', 'operator ssh-ed25519 ' + parts[1] + '\n')
-skip=set(files)|{'etc/pilot-approvers','etc/systemd/system/getty.target.wants/getty@tty1.service','etc/systemd/system/getty@tty1.service.d/autologin.conf','root/.automated_script.sh','root/.zlogin'}
+    files['etc/outrider-approvers'] = ('644', 'operator ssh-ed25519 ' + parts[1] + '\n')
+skip=set(files)|{'etc/outrider-approvers','etc/systemd/system/getty.target.wants/getty@tty1.service','etc/systemd/system/getty@tty1.service.d/autologin.conf','root/.automated_script.sh','root/.zlogin'}
+# Older prepared filesystems may still contain the lab-only inventory helper.
+skip.update({'usr/local/bin/pilot-inventory', 'usr/local/bin/outrider-inventory'})
 with open('live.pf','rb') as src,open('usb.pf','wb') as dest:
     for line in src:
         if line==b'#\n': break
@@ -75,7 +78,7 @@ with open('live.pf','rb') as src,open('usb.pf','wb') as dest:
         P(f'usb/file{i}').write_text(data)
         dest.write(f'{path} f {mode} 0 0 cat usb/file{i}\n'.encode())
     dest.write(b'root/AGENTS.md s 777 0 0 /AGENTS.md\n')
-    dest.write(b'etc/systemd/system/multi-user.target.wants/pilot-dashboard.service s 777 0 0 ../pilot-dashboard.service\n')
-    dest.write(b'etc/systemd/system/multi-user.target.wants/pilot-display.service s 777 0 0 ../pilot-display.service\n')
+    dest.write(b'etc/systemd/system/multi-user.target.wants/outrider-dashboard.service s 777 0 0 ../outrider-dashboard.service\n')
+    dest.write(b'etc/systemd/system/multi-user.target.wants/outrider-display.service s 777 0 0 ../outrider-display.service\n')
     dest.write(b'#\n')
     shutil.copyfileobj(src,dest,4<<20)

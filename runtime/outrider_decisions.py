@@ -7,8 +7,8 @@ import subprocess
 import tempfile
 import time
 
-NAMESPACE = "arch-pilot-decision-v1"
-SIGNERS = Path("/etc/pilot-approvers")
+NAMESPACE = "outrider-decision-v1"
+SIGNERS = Path("/etc/outrider-approvers")
 
 
 def available():

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from pilot_view import layout, network
+from outrider_view import layout, network
 
 
 class DashboardTest(unittest.TestCase):

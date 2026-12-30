@@ -30,7 +30,7 @@ def main():
     node=path.resolve(strict=True)
     st=node.stat()
     check(stat.S_ISBLK(st.st_mode),'Need a block device')
-    image=Path(__file__).resolve().parent/'cache'/'pilot-usb.iso'
+    image=Path(__file__).resolve().parent/'cache'/'outrider-usb.iso'
     expected=Path(str(image)+'.sha256').read_text().split()[0]
     with image.open('rb') as src:
         n=os.fstat(src.fileno()).st_size

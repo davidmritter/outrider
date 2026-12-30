@@ -8,10 +8,10 @@ import stat
 import tempfile
 import time
 
-import pilot_decisions as decisions
+import outrider_decisions as decisions
 
-STATE = Path("/run/arch-pilot")
-MAILBOX = Path("/run/pilot-console")
+STATE = Path("/run/outrider")
+MAILBOX = Path("/run/outrider-console")
 
 
 def clean(value):
