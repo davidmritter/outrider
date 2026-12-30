@@ -1,11 +1,21 @@
 #!/bin/bash
 # Run on Arch Linux with archiso installed. Never write to a block device here.
 set -euo pipefail
+profile=()
+offline=()
+while (( $# )); do
+    if [[ $1 == --profile && $# -ge 2 && -n $2 && ${#profile[@]} == 0 ]]; then
+        profile=(--profile "$(realpath -s -- "$2")")
+        shift 2
+    elif [[ $1 == --offline && ${#offline[@]} == 0 ]]; then
+        offline=(--offline)
+        shift
+    else
+        echo 'Usage: ./build-usb [--offline] [--profile FILE]' >&2
+        exit 2
+    fi
+done
 cd "$(dirname "$0")"
-if (( $# > 1 )) || [[ $# == 1 && $1 != --offline ]]; then
-    echo 'Usage: ./build-usb [--offline]' >&2
-    exit 2
-fi
 export TZ=UTC LC_ALL=C
 for tool in mkarchiso python3 ssh-keygen xorriso repo-add; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
@@ -15,7 +25,7 @@ mkdir -p run cache
 for file in cache/outrider-usb.iso{,.sha256,.packages}; do
     [[ ! -e $file && ! -L $file ]] || { echo "Move $file aside before rebuilding." >&2; exit 1; }
 done
-if [[ ! -e run/usb.pub && ! -e run/usb ]]; then
+if [[ ${#profile[@]} == 0 && ! -e run/usb.pub && ! -e run/usb ]]; then
     echo 'Creating a dedicated login key in run/usb. Keep it private.'
     ssh-keygen -q -t ed25519 -f run/usb -N '' -C outrider-usb
 fi
@@ -23,8 +33,8 @@ build=$(mktemp -d "$PWD/cache/build.XXXXXXXX")
 echo "Staging Outrider in $build"
 # The private parent protects the staging tree. Files on the ISO must be readable.
 umask 022
-python3 stage-profile.py "$build/profile"
-SOURCE_DATE_EPOCH=$(python3 package-lock.py prepare "$build/profile" "$@")
+python3 stage-profile.py "$build/profile" "${profile[@]}"
+SOURCE_DATE_EPOCH=$(python3 package-lock.py prepare "$build/profile" "${offline[@]}")
 export SOURCE_DATE_EPOCH
 mkarchiso -v -r -m iso -w "$build/work" -o "$build/out" "$build/profile"
 images=("$build"/out/outrider-*-x86_64.iso)

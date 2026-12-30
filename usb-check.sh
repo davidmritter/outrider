@@ -1,6 +1,13 @@
 #!/bin/bash
 # Verify the native ISO without mounting or booting it.
 set -euo pipefail
+profile=()
+if [[ $# == 2 && $1 == --profile && -n $2 ]]; then
+    profile=(--profile "$(realpath -s -- "$2")")
+elif (( $# )); then
+    echo 'Usage: ./usb-check.sh [--profile FILE]' >&2
+    exit 2
+fi
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -23,7 +30,7 @@ grep -E 'El Torito boot img .*UEFI' "$tmp/boot"
 cmp "$tmp/packages" "$iso.packages"
 python3 package-lock.py verify "$tmp/packages"
 
-python3 stage-profile.py "$tmp/profile"
+python3 stage-profile.py "$tmp/profile" "${profile[@]}"
 fs="$tmp/profile/airootfs"
 unsquashfs -lln "$tmp/airootfs.sfs" >"$tmp/files"
 if grep -E 'getty@tty1.service.d/autologin.conf|/ssh_host_.*_key$|root/.ssh/id_|/root/.automated_script.sh|/root/.zlogin' "$tmp/files"; then
@@ -35,6 +42,12 @@ if [[ ! -f "$fs/etc/outrider-approvers" ]] && grep -q '/etc/outrider-approvers$'
     echo 'Unexpected decision key' >&2
     exit 1
 fi
+for optional in usr/local/bin/outrider_diagnostics.py etc/systemd/system/multi-user.target.wants/{sshd,outrider-display}.service; do
+    if [[ ! -e "$fs/$optional" && ! -L "$fs/$optional" ]] && grep -Fq "squashfs-root/$optional" "$tmp/files"; then
+        echo "Unexpected $optional" >&2
+        exit 1
+    fi
+done
 while IFS= read -r -d '' path; do
     name=${path#"$fs/"}
     if [[ -L $path ]]; then

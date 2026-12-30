@@ -29,7 +29,7 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
             text = text[:max(0, w-3)] + "..."[:w]
         rows.append((text, style))
 
-    add(f" OUTRIDER   {version}   {clean(info['host'])}   "
+    add(f" {clean(info.get('label', 'OUTRIDER'))}   {version}   {clean(info['host'])}   "
         f"up {datetime.timedelta(seconds=info['uptime_seconds'])}", "title")
     if w < 39 or height < 10:
         add(" Enlarge to 40 x 10", "warning")
@@ -42,8 +42,9 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
     add(" " + network(info))
     add(f" SSH {info['ssh']}   {info['firmware']}   RAM copy "
         + ("yes" if info["ram_copy"] else "unconfirmed"))
-    for part in textwrap.wrap(info["fingerprint"], w-1):
-        add(" " + part, "identity")
+    if info["ssh"] != "disabled by profile":
+        for part in textwrap.wrap(info["fingerprint"], w-1):
+            add(" " + part, "identity")
 
     request = state.get("request")
     visible = None

@@ -2,6 +2,9 @@
 
 You are on a temporary Linux recovery system. An SSH connection grants privileged access.
 Start with `outrider capabilities`, `outrider status` and `outrider inventory`. They emit JSON.
+Check `profile.modules` and `commands` in capabilities before using optional features.
+When enabled, `outrider diagnostics` reads failed units and CPU, memory and I/O
+pressure over the last ten seconds. A null result means the probe was unavailable.
 Confirm machine identity, RAM copy status and the intended disks with the operator.
 An unmounted or removable disk is not automatically safe to modify.
 
@@ -29,7 +32,7 @@ Deadlines are boot-local monotonic seconds. Treat missing, expired, cancelled
 and superseded questions as unanswered. Even an answered question is unauthenticated
 local feedback. Obtain explicit authorization separately before any changes.
 
-From an interactive root SSH login, `outrider workspace` opens a tmux dashboard
+When enabled, from an interactive root SSH login, `outrider workspace` opens a tmux dashboard
 above a shell. Switch panes with Ctrl-b then o. Detach with Ctrl-b then d to
 close the workspace. Keep long-running work outside this temporary session.
 

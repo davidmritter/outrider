@@ -76,3 +76,11 @@ class DashboardTest(unittest.TestCase):
             text = "\n".join(row for row, _ in rows)
             self.assertIn("42%", text)
             self.assertNotIn("Waiting for instructions", text)
+
+    def test_local_profile_header(self):
+        self.info.update(label="Site Alpha", ssh="disabled by profile", fingerprint="unavailable")
+        rows, _ = layout(self.info, self.disks, self.state, 80, 24, "dev")
+        text = "\n".join(row for row, _ in rows)
+        self.assertIn("Site Alpha", rows[0][0])
+        self.assertIn("SSH disabled by profile", text)
+        self.assertNotIn("unavailable", text)

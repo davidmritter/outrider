@@ -168,3 +168,8 @@ class OutriderTest(unittest.TestCase):
         self.rejected("finish", "--op", "unknown", "Unknown")
         self.assertEqual(json.loads(self.call("operations", ids[1]))["phase"], "failed")
         self.assertEqual(json.loads(self.call("operations"))[ids[2]]["phase"], "running")
+
+    def test_diagnostics(self):
+        data = json.loads(self.call("diagnostics"))
+        self.assertEqual(set(data["pressure_percent_10s"]), {"cpu", "memory", "io"})
+        self.assertTrue(data["failed_units"] is None or isinstance(data["failed_units"], list))

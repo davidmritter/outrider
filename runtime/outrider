@@ -22,6 +22,12 @@ VERSION = "0.3.0-dev"
 GUIDE = Path("/AGENTS.md") if Path(__file__).parent == Path("/usr/local/bin") else Path(__file__).with_name("AGENTS.md")
 
 
+def current_profile():
+    if GUIDE == Path("/AGENTS.md"):
+        return json.loads(Path("/etc/outrider-profile.json").read_text())
+    return dict(label="OUTRIDER", modules=["ssh", "workspace", "decisions", "diagnostics"])
+
+
 def run(*args):
     try:
         return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL,
@@ -52,14 +58,19 @@ def snapshot():
     except (ValueError, KeyError, TypeError):
         interfaces = None
     addresses = [addr for link in interfaces or [] for addr in link["ipv4"]]
-    key = run("ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub").split()
-    return dict(host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
+    profile = current_profile()
+    ssh = run("systemctl", "is-active", "sshd")
+    if not ssh and "ssh" not in profile["modules"]:
+        ssh = "disabled by profile"
+    key = (run("ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub").split()
+           if ssh == "active" else [])
+    return dict(label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
                 firmware="UEFI" if Path("/sys/firmware/efi").exists() else "BIOS or unknown",
                 uptime_seconds=int(float(Path("/proc/uptime").read_text().split()[0])),
                 memory_mib=mem["MemTotal"] // 1024,
                 used_mib=(mem["MemTotal"] - mem["MemAvailable"]) // 1024,
                 load=round(os.getloadavg()[0], 2),
-                ssh=run("systemctl", "is-active", "sshd") or "unconfirmed",
+                ssh=ssh or "unconfirmed",
                 fingerprint=key[1] if len(key) > 1 else "unavailable",
                 ram_copy=Path("/run/archiso/copytoram/airootfs.sfs").is_file())
 
@@ -174,7 +185,17 @@ def main():
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--state-dir", type=Path, default=STATE, help="local development state directory")
     commands = parser.add_subparsers(dest="action", required=True)
-    for name, description in DESCRIPTIONS.items():
+    profile = current_profile()
+    enabled = profile["modules"]
+    descriptions = DESCRIPTIONS.copy()
+    if "workspace" not in enabled:
+        del descriptions["workspace"]
+    if "decisions" not in enabled:
+        for command in ("propose", "challenge", "decide"):
+            del descriptions[command]
+    if "diagnostics" in enabled:
+        descriptions["diagnostics"] = "Show 10-second resource pressure and failed system units"
+    for name, description in descriptions.items():
         p = commands.add_parser(name, help=description, description=description)
         if name in ("propose", "challenge", "decide"):
             p.add_argument("op")
@@ -209,17 +230,22 @@ def main():
     if action == "workspace":
         workspace()
         return
-    if action == "capabilities":
+    if action == "diagnostics":
+        from outrider_diagnostics import report
+        data = report()
+    elif action == "capabilities":
         modules = {}
         for name, binaries in {"storage": ["lsblk"], "network": ["ip"],
                                "identity": ["ssh-keygen"], "workspace": ["tmux"]}.items():
             missing = [b for b in binaries if not shutil.which(b)]
             modules[name] = dict(available=not missing, missing=missing)
+        modules["workspace"]["available"] &= "workspace" in enabled
+        modules["diagnostics"] = dict(available="diagnostics" in enabled)
         modules["workspace"]["requires"] = "interactive root SSH login"
         data = dict(version=VERSION, commands=list(commands.choices), agent_guide=str(GUIDE),
                     usage={k: v.format_usage().strip() for k, v in commands.choices.items()},
-                    descriptions=DESCRIPTIONS, modules=modules,
-                    decisions=dict(available=decisions.available(), namespace=decisions.NAMESPACE,
+                    descriptions=descriptions, modules=modules, profile=profile,
+                    decisions=dict(available="decisions" in enabled and decisions.available(), namespace=decisions.NAMESPACE,
                                    signer="operator", executes_actions=False),
                     requests=dict(advisory=True, choices=["yes", "no"], max_pending=1,
                                   statuses=["pending", "answered", "expired", "cancelled"]),
