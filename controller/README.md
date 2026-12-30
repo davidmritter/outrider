@@ -2,15 +2,72 @@
 
 This optional alpha service accepts outbound HTTPS check-ins on a trusted management network. The local operator CLI and agents on the controller can watch boots and assign advisory purposes. Existing profiles do not contact it. SSH access, signed decisions and provisioning remain separate.
 
+## Operator authentication
+
+The controller uses local Linux accounts. Its management socket reads [kernel peer credentials](https://man7.org/linux/man-pages/man7/unix.7.html) and checks the UID and account name against a stored role on every operation. The client sends no passwords, API tokens or trusted username. The HTTPS listener accepts guest check-ins only. A guest's boot identity, an SSH login on the guest and a controller account are independent.
+
+The service must be running for management commands. Only the service account runs `init` and `serve`. Keep that account, the controller installation, its TLS key and its SQLite state separate from delegated users. Anyone able to change the service code or database can bypass these controls. Local root remains trusted.
+
+### Upgrade from 0.4.3
+
+Stop the old controller, back up the private state directory and restrict it to its owner (mode 0700). From the service account run `./controller/outrider_controller.py init USER` once with the existing Linux account that should be the first administrator. This adds the roles and audit tables without dropping boots or assets. Run the new server against that same state. Existing guests use the same check-in protocol. Retire older direct-database CLI copies.
+
+### Roles
+
+| Role | Permissions |
+| --- | --- |
+| `viewer` | List and watch boot records, including summaries and purposes. List assets. |
+| `operator` | Viewer permissions plus pair, assign and clear individual boots. |
+| `auditor` | Read the audit history without access to live inventories or purposes. |
+| `admin` | All operations, including user grants, revocation, forgetting boots and managing persistent assets and purposes. |
+
+Every granted account can use `whoami`. An unassigned account has no permissions. A grant replaces the previous role. Removing or demoting the last administrator is refused. Keep a second administrator, revoke grants before deleting or reusing OS accounts, and give agents their own least-privileged accounts. A watch checks the grant again every two seconds and stops on revocation.
+
+### Delegate to multiple users
+
+By default the socket is private at `STATE/control.sock`. For a team, provision a separate directory such as `/run/outrider-ops` owned by the service user with group `field` and mode 0710. Recreate it on boot. Its parent directories must permit traversal, and operators must not have write access to the socket directory. The service account must be able to set the socket's group. Add intended users to that OS group. Group access allows connecting, while a controller grant determines what the account can do.
+
+Start the service with `--socket /run/outrider-ops/control.sock` before `serve` and `--group field` after it. For example, after preparing the state and certificates as below, run the following under the service account.
+
+```sh
+./controller/outrider_controller.py --socket /run/outrider-ops/control.sock \
+  serve --group field --bind 192.0.2.10 --port 8443 \
+  --cert run/controller/controller.crt --key run/controller/server.key
+```
+
+From a separate administrator login, substitute real account names and use the same socket for all management commands.
+
+```sh
+ctl=./controller/outrider_controller.py
+sock=/run/outrider-ops/control.sock
+"$ctl" --socket "$sock" whoami
+"$ctl" --socket "$sock" grant tech operator
+"$ctl" --socket "$sock" grant monitor viewer
+"$ctl" --socket "$sock" grant reviewer auditor
+"$ctl" --socket "$sock" roles
+"$ctl" --socket "$sock" audit --after 0 --limit 100
+"$ctl" --socket "$sock" revoke monitor
+```
+
+### Audit history
+
+Audit entries include a sequence number, Unix time, caller UID, account, role, action, target where applicable and outcome (`ok`, `denied` or `failed`). Use the last sequence number with `audit --after N` for ascending pages of up to 1000 entries. Audit reads are themselves recorded after the returned snapshot. Store exports privately.
+
+Successful changes and their audit records commit together. Rejected management calls, new guest registrations, guest reconnects and malformed bearer credentials are also recorded. A successful watch records its start, not every poll. Normal heartbeats, local CLI parsing errors, OS-level socket refusals and TLS handshake failures are outside this log. Guest events carry no authenticated operator identity. Targets may include asset names or boot IDs. The log omits credentials, raw inventories, purpose text and raw serials and UUIDs.
+
+This is a local SQLite history. It has no automatic rotation or independent tamper protection. Monitor free space, restrict backups, and arrange external retention before sensitive deployments. A service crash can leave a socket file. Verify the service is stopped and the path is the intended stale socket before removing it.
+
 ## Start a controller
 
-Use Python 3.10+ with SQLite and TLS. Run as a dedicated unprivileged account. Work from the repository root, or pass the same absolute `--state DIRECTORY` **before** each subcommand. The default state directory is `run/controller` relative to the working directory. Restrict it to the controller account. Local write access to the database confers administrative control.
+Use Linux with Python 3.10+, SQLite and TLS. The following single-account example uses the private socket. For team access, follow the delegation instructions above. Run as a dedicated unprivileged account. Work from the repository root, or pass the same absolute `--state DIRECTORY` **before** each subcommand. The default state directory is `run/controller` relative to the working directory. Restrict it to the controller account. Local write access to the database confers administrative control.
 
 For a lab, replace the example DNS name and bind address with values reachable from the guests. Use OpenSSL to create a short-lived self-signed certificate on the server, or use a server chain and a dedicated CA issued by your organisation. Keep the private key on the server. Check guest clocks and the certificate's DNS or IP subject alternative name.
 
 ```sh
 umask 077
 mkdir -p run/controller
+# First start only. For team deployments substitute the first administrator's account.
+./controller/outrider_controller.py init "$(id -un)"
 openssl req -x509 -newkey rsa:3072 -nodes -days 7 \
   -subj /CN=controller.example.org -addext 'subjectAltName=DNS:controller.example.org' \
   -addext 'basicConstraints=critical,CA:TRUE' \
@@ -19,7 +76,7 @@ openssl req -x509 -newkey rsa:3072 -nodes -days 7 \
   --cert run/controller/controller.crt --key run/controller/server.key
 ```
 
-The default bind address is loopback. Restrict access to the intended network. The Python server is intended for small trusted labs. It accepts new pending identities without prior enrolment, limits concurrent requests to 32 and pending records to 256, and has no enterprise rate limiting or role separation. Do not expose it directly to the public internet.
+The default bind address is loopback. Restrict access to the intended network. The Python server is intended for small trusted labs. It accepts new pending identities without prior enrolment, limits concurrent requests to 32 and pending records to 256, and has no enterprise rate limiting. Operator roles apply only to the local management socket. Do not expose it directly to the public internet.
 
 ## Build media
 

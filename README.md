@@ -1,6 +1,6 @@
 # Outrider
 
-> **Early alpha · 0.4.3 in development**
+> **Early alpha · 0.4.4 in development**
 > Test in disposable virtual machines. The image is unsigned, SSH access grants root privileges, and writing an image erases the selected drive. Keep real disks and production credentials out of testing.
 
 Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An administrator or software agent can inspect hardware over key-only SSH, report progress to the person at the machine and request feedback. The local dashboard works offline. No cloud account or AI provider is required.
@@ -43,6 +43,10 @@ The command queries only the Outrider service via mDNS and returns a JSON array 
 The [Outrider Controller](controller/README.md) registers boots over HTTPS, watches heartbeats and delivers an advisory purpose for each paired boot. A local agent can consume JSON from `./controller/outrider_controller.py watch`. The live dashboard and `outrider controller` show the pairing ID and purpose. An assignment grants no access or approval. Existing profiles stay standalone.
 
 See the [controller profile](examples/controller.json) and [setup and pairing guide](controller/README.md). The controller requires no SSH or inbound connection to the guest. If the service goes offline, local tools keep working and the dashboard hides stale assignments.
+
+### Controller permissions
+
+Version 0.4.4 moves management commands behind a local Linux socket. The service account owns the private registry. Before the first start or after upgrading, run `./controller/outrider_controller.py init USER` as the service account, choosing the first administrator. Management commands now require a running controller. Use `whoami` to check access and `audit` to review activity. Separate viewer, operator, auditor and admin roles are available. See [operator authentication and migration](controller/README.md#operator-authentication).
 
 ### Assign a purpose before boot
 
@@ -223,6 +227,8 @@ All profiles use the same locked packages. Selection controls services, commands
 The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
+
+An isolated controller VM authenticated separate Linux accounts for the BIOS and UEFI tests. Operators paired boots and assigned purposes. Unauthorized changes were denied and audited, and revoking a viewer grant ended its active watch.
 
 An isolated Arch observer VM used `./discover` to resolve DNS-SD records for the same ISO booted under BIOS and UEFI. The UEFI advertisement disappeared during link loss and returned after reconnect. A second profile with SSH enabled and mDNS disabled gave no discovery answer.
 

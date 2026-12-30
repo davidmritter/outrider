@@ -31,10 +31,10 @@ The [self-hosted controller](controller/README.md) is opt-in. Machine descriptio
 | 0.4.1 | Implemented in alpha. Persistent asset records match opt-in system UUID and serial fingerprints after pairing. Stale boots expire separately. Duplicate and conflicting evidence block automatic purposes. |
 | 0.4.2 | Implemented in alpha. Administrators assign purposes before boot and can override them per boot. Agents watch JSON snapshots. Remote subscriptions remain open. |
 | 0.4.3 | Implemented in alpha. Opt-in .local names and Outrider SSH service advertisements work without a controller. A separate VM resolved both BIOS and UEFI guests and confirmed the disabled profile stayed silent. |
-| 0.4.4 | Planned. Enterprise deployment hardening, operator roles, audit history and enrolment controls. |
+| 0.4.4 | Implemented in alpha. Linux peer authentication, four operator roles, watch revocation and transactional audit history. The HTTPS listener accepts guest check-ins only. |
 | 0.4.5 | Planned. Optional web management dashboard. |
 
-Next, test routed networks and larger groups of guests. Test firmware identifiers on diverse hardware and define organisational retention policies. Asset records persist until explicitly removed. They never replace per-boot pairing. Keep the standalone and disconnected paths covered.
+Next, plan the 0.4.5 dashboard with the same authorization checks. External audit retention, rate limiting, identity-provider integration and managed enrolment remain open. Test routed networks and larger groups of guests. Test firmware identifiers on diverse hardware and define organisational retention policies. Asset records persist until explicitly removed. They never replace per-boot pairing. Keep the standalone and disconnected paths covered.
 
 ## 0.2 and 0.3 foundations
 
