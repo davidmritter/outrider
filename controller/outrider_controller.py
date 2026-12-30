@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import contextlib
+import copy
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -10,14 +11,17 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import sqlite3
 import ssl
 import threading
 import time
 
 if __package__:
+    from . import management
     from .asset_identity import fingerprint
 else:
+    import management
     from asset_identity import fingerprint
 
 ONLINE = 35
@@ -103,8 +107,10 @@ class AssetIndex:
 class Registry:
     def __init__(self, path):
         self.path = path
+        self._connection = None
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.transaction() as db:
+            management.schema(db)
             db.execute("""CREATE TABLE IF NOT EXISTS boots (
                 digest TEXT PRIMARY KEY, id TEXT UNIQUE, seen INTEGER NOT NULL,
                 paired INTEGER DEFAULT 0, purpose TEXT DEFAULT '', summary TEXT DEFAULT '{}')""")
@@ -158,8 +164,17 @@ class Registry:
             if not cursor.rowcount:
                 raise ValueError("Unknown asset name")
 
+    def bound(self, db):
+        """Reuse the authorized transaction in one request without sharing it across threads."""
+        scoped = copy.copy(self)
+        scoped._connection = db
+        return scoped
+
     @contextlib.contextmanager
     def transaction(self):
+        if self._connection is not None:
+            yield self._connection
+            return
         with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN IMMEDIATE")
@@ -180,7 +195,10 @@ class Registry:
                     raise OverflowError
                 db.execute("INSERT INTO boots (digest,id,seen) VALUES (?,?,?)",
                            (digest, digest[:24], now))
+                management.event(db, "register", digest[:24])
                 return dict(paired=False, purpose="")
+            if now - row["seen"] >= ONLINE:
+                management.event(db, "reconnect", row["id"])
             db.execute("UPDATE boots SET seen=? WHERE digest=?", (now, digest))
             if row["paired"] and report:
                 db.execute("UPDATE boots SET summary=? WHERE digest=?", (json.dumps(report), digest))
@@ -253,6 +271,8 @@ class CheckIn(BaseHTTPRequestHandler):
             return self.send_error(404)
         auth = self.headers.get_all("Authorization", [])
         if len(auth) != 1 or not re.fullmatch("Bearer [a-f0-9]{64}", auth[0]):
+            with self.server.registry.transaction() as db:
+                management.event(db, "check-in", outcome="denied")
             return self.send_error(401)
         try:
             result = self.server.registry.check_in(auth[0][7:], json.loads(body))
@@ -294,12 +314,30 @@ class Server(ThreadingHTTPServer):
             self.slots.release()
 
 
+def stop_server(signum, frame):
+    # Leave both server contexts so a normal service restart removes the socket.
+    raise KeyboardInterrupt
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=Path("run/controller"))
+    parser.add_argument("--socket", type=Path, help="management socket (default STATE/control.sock)")
     commands = parser.add_subparsers(dest="action", required=True)
-    serve = commands.add_parser("serve", help="serve HTTPS check-ins only")
+    init = commands.add_parser("init", help="bootstrap the first administrator once")
+    init.add_argument("user")
+    serve = commands.add_parser("serve", help="serve HTTPS check-ins and local management")
+    serve.add_argument("--group", help="group allowed to connect to the management socket")
+    commands.add_parser("whoami", help="show authenticated local identity and permissions")
+    commands.add_parser("roles", help="show controller role grants")
+    grant = commands.add_parser("grant", help="set a local account's role")
+    grant.add_argument("user")
+    grant.add_argument("role", choices=sorted(management.PERMISSIONS))
+    commands.add_parser("revoke", help="remove a local account's grant").add_argument("user")
+    audit = commands.add_parser("audit", help="read audit events in sequence order")
+    audit.add_argument("--after", type=int, default=0)
+    audit.add_argument("--limit", type=int, default=100)
     serve.add_argument("--bind", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8443)
     serve.add_argument("--cert", required=True)
@@ -323,33 +361,27 @@ def main():
         if action == "assign":
             cmd.add_argument("purpose")
     args = parser.parse_args()
+    path = args.socket or args.state / "control.sock"
     try:
+        if args.action not in ("init", "serve"):
+            request = {k: v for k, v in vars(args).items() if k not in ("state", "socket")}
+            management.client(path, request)
+            return
+        args.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = args.state.lstat()
+        if args.state.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("Controller state must be a private directory owned by the service account")
         registry = Registry(args.state / "registry.sqlite3")
-        if args.action == "serve":
-            with Server((args.bind, args.port), registry, args.cert, args.key) as server:
+        if args.action == "init":
+            management.initialize(registry, args.user)
+            return
+        signal.signal(signal.SIGTERM, stop_server)
+        with Server((args.bind, args.port), registry, args.cert, args.key) as server:
+            with management.management_server(registry, path, args.group):
                 server.serve_forever()
-        elif args.action == "asset-list":
-            print(json.dumps(registry.assets(), indent=2))
-        elif args.action == "asset-add":
-            registry.add_asset(args.name, args.uuid, args.serial, args.boot)
-        elif args.action.startswith("asset-"):
-            registry.change_asset(args.action, args.name, getattr(args, "purpose", ""))
-        elif args.action == "list":
-            print(json.dumps(registry.listing(), indent=2))
-        elif args.action == "watch":
-            previous = None
-            while True:
-                rows = registry.listing()
-                snapshot = [dict(r, last_seen=None) for r in rows]
-                if previous != snapshot:
-                    print(json.dumps(rows), flush=True)
-                    previous = snapshot
-                time.sleep(2)
-        else:
-            registry.change(args.action, args.id, getattr(args, "purpose", ""))
     except KeyboardInterrupt:
         pass
-    except (OSError, ValueError, sqlite3.Error) as exc:
+    except (OSError, KeyError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
 
 
