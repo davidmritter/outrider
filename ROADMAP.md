@@ -30,7 +30,7 @@ The [self-hosted controller](controller/README.md) is opt-in. Machine descriptio
 | 0.4.0 | Implemented in alpha. Outbound HTTPS registration, live pairing IDs, heartbeats and offline recovery work in BIOS and UEFI VMs. |
 | 0.4.1 | Implemented in alpha. Persistent asset records match opt-in system UUID and serial fingerprints after pairing. Stale boots expire separately. Duplicate and conflicting evidence block automatic purposes. |
 | 0.4.2 | Implemented in alpha. Administrators assign purposes before boot and can override them per boot. Agents watch JSON snapshots. Remote subscriptions remain open. |
-| 0.4.3 | Planned. Optional local mDNS discovery independent of the controller. |
+| 0.4.3 | Implemented in alpha. Opt-in .local names and Outrider SSH service advertisements work without a controller. A separate VM resolved both BIOS and UEFI guests and confirmed the disabled profile stayed silent. |
 | 0.4.4 | Planned. Enterprise deployment hardening, operator roles, audit history and enrolment controls. |
 | 0.4.5 | Planned. Optional web management dashboard. |
 

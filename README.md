@@ -1,6 +1,6 @@
 # Outrider
 
-> **Early alpha · 0.4 in development**
+> **Early alpha · 0.4.3 in development**
 > Test in disposable virtual machines. The image is unsigned, SSH access grants root privileges, and writing an image erases the selected drive. Keep real disks and production credentials out of testing.
 
 Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An administrator or software agent can inspect hardware over key-only SSH, report progress to the person at the machine and request feedback. The local dashboard works offline. No cloud account or AI provider is required.
@@ -10,6 +10,33 @@ This source preview includes the runtime, image builder and tests. The original 
 [Roadmap](ROADMAP.md) · [Live guide](runtime/AGENTS.md) · [Builder instructions](AGENTS.md) · [GPL-3.0-only](LICENSE)
 
 The CLI is `outrider`. Use a fresh build and state directory when switching versions. Signed decisions use the `outrider-decision-v1` namespace and must be requested again after a rebuild.
+
+## Local discovery with mDNS
+
+Use the optional `mdns` module on a trusted local network. It works independently of the controller. Existing profiles keep mDNS off. The [example](examples/mdns.json) enables key-only SSH and local discovery together.
+
+```sh
+mkdir -p run/field
+cp examples/mdns.json run/field/profile.json
+# Place the administrator's Ed25519 public key at run/field/usb.pub.
+./build-usb --profile run/field/profile.json
+./usb-check.sh --profile run/field/profile.json
+```
+
+On a Linux technician machine with Python 3 and an mDNS-enabled systemd-resolved, select the interface on the same link. Replace `enp3s0` with your interface. Omit `--interface` to use the resolver's eligible links.
+
+```sh
+./discover --interface enp3s0
+```
+
+The command queries only the Outrider service via mDNS and returns a JSON array of candidate hostnames, IPv4 addresses, port and `verified: false`. It never connects to SSH or changes trust settings. It needs a recent `resolvectl` with JSON record support. A missing answer or timeout can indicate disabled multicast, network isolation or no available guest. For a direct lookup use `resolvectl -p mdns query NAME.local` with the name printed on the guest console.
+
+**Verify the complete ED25519 fingerprint on the intended physical console** before using a discovered IPv4 address with `./connect-usb -i /path/to/key ADDRESS SHA256:FINGERPRINT 'outrider status'`. mDNS answers can be spoofed or stale. Never use a name as a permanent asset identifier, approval, or proof of device ownership.
+
+- The configured hostname becomes a prefix of up to 54 characters. At boot [systemd](https://www.freedesktop.org/software/systemd/man/latest/hostname.html) appends a hyphen and eight hex digits derived from the machine ID to distinguish copies of a profile. The live hostname can differ from the configured prefix. Suffixes can repeat.
+- The dashboard, `outrider mdns` and `outrider status` report the local name and resolver configuration. They cannot confirm a peer can reach the machine. The interface list is null if the resolver cannot be queried.
+- With SSH enabled, [systemd-resolved](https://www.freedesktop.org/software/systemd/man/latest/systemd.dnssd.html) advertises `_outrider._tcp.local` on port 22 with `transport=ssh`. Without SSH only the hostname is published. An advertisement describes configuration and may remain visible when SSH is down.
+- Link-local multicast reveals the hostname and addresses to peers. Keep personal and sensitive data out of the hostname. Service records omit asset identifiers, controller settings, keys and assignments. For routed networks use the optional controller.
 
 ## Optional self-hosted discovery
 
@@ -165,6 +192,7 @@ Staging is optional and requires a new directory. Omit `--offline` if the packag
 
 - `ssh` enables key-only root access. Without it, SSH units are masked and the authorized key list is empty.
 - `workspace` enables the interactive SSH split screen. `decisions` enables the signed proposal commands. Both require `ssh`. These switches select CLI features. A root operator still controls the live machine.
+- `mdns` enables [local discovery](#local-discovery-with-mdns). It does not enable SSH or controller registration.
 - `controller` enables outbound registration. Only the paired controller receives the configured summary. Its URL and public certificate are readable from the media.
 - `diagnostics` adds `outrider diagnostics` for failed system units and Linux CPU, memory and I/O pressure. An unavailable probe returns JSON null.
 
@@ -195,6 +223,8 @@ All profiles use the same locked packages. Selection controls services, commands
 The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
+
+An isolated Arch observer VM used `./discover` to resolve DNS-SD records for the same ISO booted under BIOS and UEFI. The UEFI advertisement disappeared during link loss and returned after reconnect. A second profile with SSH enabled and mDNS disabled gave no discovery answer.
 
 Two virtual machines using one ISO retained their respective asset purposes after a controller restart and a swap between BIOS and UEFI. A simultaneous clone caused both claimants to lose their automatic purpose.
 
