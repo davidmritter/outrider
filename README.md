@@ -75,7 +75,7 @@ Use `fail` instead of `finish` for a failed result. Closing an operation blocks 
 
 ## Optional signed decisions
 
-To enable this feature, put one dedicated Ed25519 **public** key at `run/approver.pub` before building. Keep its private key on the operator's controller. The builder rejects reuse of the SSH login key. Omitting the file disables proposals. Check `outrider capabilities` for `decisions.available`. The existing key-only SSH policy still applies.
+For the default build, put one dedicated Ed25519 **public** key at `run/approver.pub` before building. Keep its private key on the operator's controller. The builder rejects reuse of the SSH login key. Omitting the file disables proposals. Check `outrider capabilities` for `decisions.available`. The existing key-only SSH policy still applies.
 
 1. On the live system, start an operation and request a decision with `outrider propose "$op" --ttl 300 "Read only the inventory for the test guest"`. State the exact scope and target in 1–240 printable ASCII characters. A pending request expires after 5–3600 seconds, default 120. Closing the operation cancels it.
 2. From the controller, over a fingerprint-verified SSH connection, capture the unmodified stdout of `outrider challenge ID approve` into a fresh file called `decision.json`. Use `deny` for a refusal. Preserve the trailing newline and avoid a pseudo-terminal.
@@ -95,6 +95,8 @@ python3 test-safety.py
 
 Use an x86-64 Arch Linux builder with the tool versions in `archiso/packages.lock`, Python 3.10+, OpenSSH, curl and an initialized Arch package keyring. The native profile was tested with Archiso 92 in a disposable Arch VM. Allow at least 8 GiB of working space on a Linux filesystem plus room for pacman's package cache. Run as a regular user where [mkarchiso](https://man.archlinux.org/man/mkarchiso.1.en) supports user namespaces and subordinate UID/GID mappings. A disposable, dedicated builder VM can also run the build as root.
 
+Choose an [administrator profile](#administrator-profiles) or use the following default build.
+
 1. Put one Ed25519 login **public** key in `run/usb.pub`. The private key can stay on a separate controller. If neither key exists, the wrapper generates a dedicated pair with an unencrypted private key in `run/usb`. Protect it like a root credential. Optionally add a different decision key in `run/approver.pub`.
 2. From the checkout, run
 
@@ -107,11 +109,50 @@ Use an x86-64 Arch Linux builder with the tool versions in `archiso/packages.loc
 
 The wrapper stages a fresh profile under `cache/` and runs `mkarchiso`. It writes `outrider-usb.iso`, its `.sha256` checksum and the installed `.packages` manifest. Move all three aside before rebuilding. Both the builder and `usb-check.sh` reject a missing, extra, duplicate or changed package in the image manifest.
 
+### Administrator profiles
+
+Use a profile to build from a clean checkout without editing the source. An explicit profile ignores keys in `run/` and never generates credentials. Keep your own JSON and public keys together outside the repository or under ignored `run/`. Never put a private key in the image. Anyone with the media can read its configuration.
+
+For a local dashboard with no SSH access, use [local.json](examples/local.json).
+
+```sh
+./build-usb --profile examples/local.json
+./usb-check.sh --profile examples/local.json
+```
+
+For remote assistance, copy [assisted.json](examples/assisted.json) and supply the selected Ed25519 public keys. The example grants **root SSH** to two administrators and uses a separate decision signer. Remove the backup entry if only one administrator needs access. Filenames are relative to the profile, with no directories or symlinks. Each file must contain one ordinary Ed25519 public key. Key comments are discarded.
+
+```sh
+mkdir -p run/field
+cp examples/assisted.json run/field/profile.json
+# Place admin.pub, backup.pub and operator.pub in run/field/
+python3 stage-profile.py --profile run/field/profile.json cache/review-profile
+./build-usb --offline --profile run/field/profile.json
+./usb-check.sh --profile run/field/profile.json
+```
+
+Staging is optional and requires a new directory. Omit `--offline` if the package cache is incomplete. Always verify with the same profile and keys. On the controller, check the fingerprint on tty1 and run `./connect-usb -i /path/to/admin ADDRESS SHA256:FINGERPRINT 'outrider capabilities'`. The helper uses batch mode, so unlock encrypted identities in your SSH agent first.
+
+| JSON field | Meaning |
+| --- | --- |
+| `version` | Required integer `1`. |
+| `hostname` | Required single lowercase host label, 1–63 letters, digits or internal hyphens. |
+| `label` | Optional dashboard title, default `OUTRIDER`. Use 1–32 ASCII letters, digits, spaces, dots, underscores or hyphens, starting with a letter or digit. |
+| `modules` | Required list. Use `[]` for the local dashboard. DHCP remains enabled. |
+| `login_keys` | List of distinct `.pub` filenames. Required for `ssh`, otherwise omit. |
+| `decision_key` | One separate `.pub` filename, required only with `decisions`. |
+
+- `ssh` enables key-only root access. Without it, SSH units are masked and the authorized key list is empty.
+- `workspace` enables the interactive SSH split screen. `decisions` enables the signed proposal commands. Both require `ssh`. These switches select CLI features. A root operator still controls the live machine.
+- `diagnostics` adds `outrider diagnostics` for failed system units and Linux CPU, memory and I/O pressure. An unavailable probe returns JSON null.
+
+All profiles use the same locked packages. Selection controls services, commands and optional runtime files. Only built-in modules are accepted. The image records the hostname, label, profile version and module list in `/etc/outrider-profile.json`. Inspect `outrider capabilities` for the active profile and commands. Profile filenames, source paths and key comments are omitted.
+
 ### Reproducing a build
 
 [The lock file](archiso/packages.lock) records the requested package names, the resolved x86-64 dependency set (versions, repositories, filenames and SHA-256 digests), seven builder tool versions and a UTC build epoch. The build checks the installed tools before creating a temporary pacman repository populated only from those locked archives. Pacman requires Arch package signatures. A missing or invalid package stops the build. The guest does not need network access to boot.
 
-- Use the same source revision, builder environment and public keys for both builds. A newly generated key changes the ISO. SSH host keys are generated on each boot. Keep the controller's private keys off the builder when supplying existing public keys.
+- Use the same source revision, builder environment, profile and public keys for both builds. A newly generated key changes the ISO. SSH host keys are generated on each boot. Keep the controller's private keys off the builder when supplying existing public keys.
 - Archives and their detached `.sig` files are read from `cache/packages/` and `/var/cache/pacman/pkg/`. Online builds try the Arch mirror and then the Arch Linux Archive for missing files. For long-term rebuilds, retain both files for each locked package and a matching builder VM. An old package can disappear or its signing key can be revoked. Do not disable signature checks.
 - Use `./build-usb --offline` to prohibit downloads. To compare two builds, run `./usb-check.sh` on each and compare their ISO files with `cmp`. Use different clean working directories and reuse the same public keys. Only the listed build tools are version-checked. Other host differences may affect the result.
 - The lock sets `SOURCE_DATE_EPOCH` and therefore the Archiso search UUID. Different images built with the same epoch can share this UUID. Attach only one such image at a time and verify the SSH fingerprint on the intended console.
@@ -133,7 +174,9 @@ The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
 
-Two clean offline builds in different directories on the same disposable Arch builder with identical public keys produced byte-for-byte identical ISOs. Both boot modes reported all 156 locked packages at the expected versions.
+Both administrator examples booted in disposable BIOS and UEFI guests with two network adapters. The local dashboard showed SSH disabled and neither local guest offered SSH. Both assisted guests accepted each configured login key, rejected the decision key for login, reported resource pressure and matched all 156 locked package versions. Verification rejected the assisted image against the local profile.
+
+Earlier reproducibility tests used the default build. Two clean offline builds in different directories on the same disposable Arch builder with identical public keys produced byte-for-byte identical ISOs. Both boot modes reported all 156 locked packages at the expected versions.
 
 The locked image booted unattended in two disposable x86-64 QEMU guests with 5 GiB RAM, no installation disks and restricted networking. SeaBIOS used a virtual CD-ROM with the network initially disconnected. OVMF used read-only USB mass storage. Both copied to RAM, displayed their boot source and a distinct host fingerprint, and ran the unprivileged dashboard with no failed units. BIOS acquired DHCP after reconnect. SSH tests checked the effective key-only policy, rejected an unrelated key, exercised the CLI and confirmed the installed package list. Earlier native image tests also collected tty1 replies and verified a signed denial while rejecting changed and replayed decisions.
 

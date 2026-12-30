@@ -23,12 +23,20 @@ Windows installation and Packer templates remain optional future work. Recovery 
 
 ## Current combined 0.2 and 0.3 work
 
-The native x86-64 Archiso profile now builds the USB image directly from Arch packages with Syslinux and systemd-boot. The builder pins the package closure, checks builder tool versions and compares the installed package manifest against the lock. Independent rebuilds on a second administrator’s machine, validated configuration and release signing remain future work.
+The native x86-64 Archiso profile now builds the USB image directly from Arch packages with Syslinux and systemd-boot. The builder pins the package closure, checks builder tool versions and compares the installed package manifest against the lock. Independent rebuilds on a second administrator’s machine and release signing remain future work.
 
 The standard-library runtime now reports interface state, IPv4 addresses, memory, uptime, load, firmware and read-only disk inventory. The CLI describes module dependencies and usage. Console history includes progress, completion, failures and warnings. A dedicated unprivileged tty1 service handles expiring yes/no questions. Authenticated SSH users can opt into a temporary tmux workspace.
 
 Boot-media evidence now includes the Archiso mount and UUID or label matches, with ambiguity reported for clones. Operation IDs isolate concurrent progress and outcomes. Optional offline OpenSSH signatures bind an operator decision to a boot, operation, exact proposal, choice and submission deadline. The live system records decisions without executing work. Local answers remain advisory. A message displayed by an agent must never count as approval.
 
-Disposable BIOS and UEFI guests exercised these paths. Next, test multiple network interfaces, stacked storage and media removal. Define structured plans with stable device identities and independent controller verification before connecting signed decisions to recovery actions.
+Disposable BIOS and UEFI guests exercised these paths, including two network interfaces. The UEFI guest flagged a second copy of the virtual USB as ambiguous. Both guests continued from RAM after removal of all boot media and reported an unknown boot source. Next, test stacked storage in disposable VMs. Define structured plans with stable device identities and independent controller verification before connecting signed decisions to recovery actions.
 
 Before installing on physical hardware, inventory the actual host, select targets by durable identity, identify protected media and verify the plan inside the installer. Keep lab-specific installation paths separate. Test Ubuntu network-only media delivery separately from the verified virtual DVD fallback.
+
+## Work brought forward
+
+- **0.5** includes an optional read-only diagnostics command for Linux resource pressure and failed services. Hardware health, stable disk selection and verified backups remain open.
+- **0.7** includes validated administrator profiles, multiple login keys, a separate decision signer, hostnames, dashboard labels and optional SSH, workspace, decisions and diagnostics. Both examples share the same package lock. Per-profile package sets and administrator-supplied documentation remain open.
+- **0.8** has a hybrid BIOS/UEFI ISO. A separate data partition, offline driver bundles and persistence choices remain open.
+
+The project is still an alpha. The next feature milestone is optional 0.4 discovery. Keep discovery separate from access control and preserve the local dashboard when disconnected. Recovery, VPN enrollment and installer execution remain outside the live CLI.
