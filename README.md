@@ -93,7 +93,7 @@ python3 test-safety.py
 
 ### Native Archiso build
 
-Use a current x86-64 Arch Linux builder with `archiso`, `python`, `openssh`, an initialized Arch package keyring and working mirrors. The native profile was tested with Archiso 92 in a disposable Arch VM. Allow at least 8 GiB of working space on a Linux filesystem plus room for pacman's package cache. Run as a regular user where [mkarchiso](https://man.archlinux.org/man/mkarchiso.1.en) supports user namespaces and subordinate UID/GID mappings. A disposable, dedicated builder VM can also run the build as root.
+Use an x86-64 Arch Linux builder with the tool versions in `archiso/packages.lock`, Python 3.10+, OpenSSH, curl and an initialized Arch package keyring. The native profile was tested with Archiso 92 in a disposable Arch VM. Allow at least 8 GiB of working space on a Linux filesystem plus room for pacman's package cache. Run as a regular user where [mkarchiso](https://man.archlinux.org/man/mkarchiso.1.en) supports user namespaces and subordinate UID/GID mappings. A disposable, dedicated builder VM can also run the build as root.
 
 1. Put one Ed25519 login **public** key in `run/usb.pub`. The private key can stay on a separate controller. If neither key exists, the wrapper generates a dedicated pair with an unencrypted private key in `run/usb`. Protect it like a root credential. Optionally add a different decision key in `run/approver.pub`.
 2. From the checkout, run
@@ -105,13 +105,37 @@ Use a current x86-64 Arch Linux builder with `archiso`, `python`, `openssh`, an 
 
 3. Boot `cache/outrider-usb.iso` as read-only media in an isolated VM. Verify the complete ED25519 fingerprint against tty1 before authenticating. On the controller, `./connect-usb ADDRESS SHA256:FINGERPRINT 'outrider status'` uses `run/usb`. The helper uses port 22252 for 127.0.0.1 and 22 elsewhere.
 
-The wrapper creates a fresh profile under `cache/`, stages the runtime and public keys, then runs `mkarchiso`. It needs no downloaded installer ISO or prepared root filesystem. The output includes `outrider-usb.iso.sha256` and `outrider-usb.iso.packages`. Move all three artifacts aside before rebuilding. The manifest records resolved versions for comparison. Builds follow the configured Arch repositories and are not pinned. Network-free builds need a local mirror with signed packages and repository databases. Boot and local inspection work offline.
+The wrapper stages a fresh profile under `cache/` and runs `mkarchiso`. It writes `outrider-usb.iso`, its `.sha256` checksum and the installed `.packages` manifest. Move all three aside before rebuilding. Both the builder and `usb-check.sh` reject a missing, extra, duplicate or changed package in the image manifest.
 
-Edit `archiso/packages.x86_64` for packages and `archiso/airootfs/` for live system files. Keep credentials out of that tree. To inspect a generated profile separately, run `python3 stage-profile.py cache/review-profile` with an existing public key and a new destination. Never boot or distribute a build without verifying it. The image is unsigned and Secure Boot is untested.
+### Reproducing a build
+
+[The lock file](archiso/packages.lock) records the requested package names, the resolved x86-64 dependency set (versions, repositories, filenames and SHA-256 digests), seven builder tool versions and a UTC build epoch. The build checks the installed tools before creating a temporary pacman repository populated only from those locked archives. Pacman requires Arch package signatures. A missing or invalid package stops the build. The guest does not need network access to boot.
+
+- Use the same source revision, builder environment and public keys for both builds. A newly generated key changes the ISO. SSH host keys are generated on each boot. Keep the controller's private keys off the builder when supplying existing public keys.
+- Archives and their detached `.sig` files are read from `cache/packages/` and `/var/cache/pacman/pkg/`. Online builds try the Arch mirror and then the Arch Linux Archive for missing files. For long-term rebuilds, retain both files for each locked package and a matching builder VM. An old package can disappear or its signing key can be revoked. Do not disable signature checks.
+- Use `./build-usb --offline` to prohibit downloads. To compare two builds, run `./usb-check.sh` on each and compare their ISO files with `cmp`. Use different clean working directories and reuse the same public keys. Only the listed build tools are version-checked. Other host differences may affect the result.
+- The lock sets `SOURCE_DATE_EPOCH` and therefore the Archiso search UUID. Different images built with the same epoch can share this UUID. Attach only one such image at a time and verify the SSH fingerprint on the intended console.
+
+### Updating packages deliberately
+
+1. Use a fully updated disposable Arch builder with current trusted core and extra sync databases. Edit `archiso/packages.x86_64` if you want to change the package list. Live files belong in `archiso/airootfs/`. Keep keys out of the profile.
+2. Run the following from the checkout. Choose a new UTC date for the release epoch. The date sets timestamps and does **not** select a historical package snapshot.
+
+   ```sh
+   ./package-lock.py update "$(date -u +%F)"
+   git diff -- archiso/packages.x86_64 archiso/packages.lock
+   ```
+
+3. Review all tool and package changes. The updater resolves against a temporary copy of the builder's sync databases with no installed packages. It does not upgrade the host or change the lock during an ordinary build. Refreshing the lock alone does not verify or download the packages.
+4. Build twice, check the manifests and ISO hashes, then boot under BIOS and UEFI before committing the updated lock. Schedule regular refreshes for security fixes. For rollback, restore the earlier source and lock together and use their matching builder.
+
+The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
 
-The same image booted unattended in two disposable x86-64 QEMU guests with 5 GiB RAM, no installation disks and restricted networking. SeaBIOS used a virtual CD-ROM with the network initially disconnected. OVMF used read-only USB mass storage. Both copied to RAM, displayed their boot source and a distinct host fingerprint, and ran the unprivileged dashboard with no failed units. BIOS acquired DHCP after reconnect. SSH tests checked the effective key-only policy, rejected an unrelated key, exercised the CLI, collected tty1 replies and verified a signed denial while rejecting changed and replayed decisions.
+Two clean offline builds in different directories on the same disposable Arch builder with identical public keys produced byte-for-byte identical ISOs. Both boot modes reported all 156 locked packages at the expected versions.
+
+The locked image booted unattended in two disposable x86-64 QEMU guests with 5 GiB RAM, no installation disks and restricted networking. SeaBIOS used a virtual CD-ROM with the network initially disconnected. OVMF used read-only USB mass storage. Both copied to RAM, displayed their boot source and a distinct host fingerprint, and ran the unprivileged dashboard with no failed units. BIOS acquired DHCP after reconnect. SSH tests checked the effective key-only policy, rejected an unrelated key, exercised the CLI and confirmed the installed package list. Earlier native image tests also collected tty1 replies and verified a signed denial while rejecting changed and replayed decisions.
 
 The test image included linux-firmware. Initramfs generation still warned about possible missing firmware for some storage, network and USB controllers. Verify support on the intended hardware separately. No physical installation was tested.
 
