@@ -10,15 +10,18 @@ xorriso -osirrox on -indev "$iso" \
   -extract /arch/x86_64/airootfs.sfs "$tmp/airootfs.sfs" \
   -extract /arch/x86_64/airootfs.sha512 "$tmp/airootfs.sha512" \
   -extract /arch/pkglist.x86_64.txt "$tmp/packages" \
+  -find /boot/syslinux -name modalias.gz -exec echo -- \
   -report_el_torito plain >"$tmp/boot" 2>"$tmp/report"
+if grep -Fq modalias.gz "$tmp/boot"; then
+    echo 'Unexpected Syslinux archive containing the build path' >&2
+    exit 1
+fi
 grep -F 'MBR isohybrid' "$tmp/report"
 grep -E 'El Torito boot img .*BIOS' "$tmp/boot"
 grep -E 'El Torito boot img .*UEFI' "$tmp/boot"
 (cd "$tmp" && sha512sum -c airootfs.sha512)
 cmp "$tmp/packages" "$iso.packages"
-while read -r package; do
-    grep -q "^$package " "$tmp/packages" || { echo "Missing $package" >&2; exit 1; }
-done < archiso/packages.x86_64
+python3 package-lock.py verify "$tmp/packages"
 
 python3 stage-profile.py "$tmp/profile"
 fs="$tmp/profile/airootfs"

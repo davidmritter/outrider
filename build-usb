@@ -2,7 +2,12 @@
 # Run on Arch Linux with archiso installed. Never write to a block device here.
 set -euo pipefail
 cd "$(dirname "$0")"
-for tool in mkarchiso python3 ssh-keygen xorriso; do
+if (( $# > 1 )) || [[ $# == 1 && $1 != --offline ]]; then
+    echo 'Usage: ./build-usb [--offline]' >&2
+    exit 2
+fi
+export TZ=UTC LC_ALL=C
+for tool in mkarchiso python3 ssh-keygen xorriso repo-add; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
 umask 077
@@ -19,15 +24,18 @@ echo "Staging Outrider in $build"
 # The private parent protects the staging tree. Files on the ISO must be readable.
 umask 022
 python3 stage-profile.py "$build/profile"
+SOURCE_DATE_EPOCH=$(python3 package-lock.py prepare "$build/profile" "$@")
+export SOURCE_DATE_EPOCH
 mkarchiso -v -r -m iso -w "$build/work" -o "$build/out" "$build/profile"
 images=("$build"/out/outrider-*-x86_64.iso)
 [[ ${#images[@]} == 1 && -f ${images[0]} ]]
 umask 077
 xorriso -osirrox on -indev "${images[0]}" -extract /arch/pkglist.x86_64.txt "$build/packages"
+python3 package-lock.py verify "$build/packages"
 chmod 600 "${images[0]}" "$build/packages"
 mv "$build/packages" cache/outrider-usb.iso.packages
 mv "${images[0]}" cache/outrider-usb.iso
 (cd cache && sha256sum outrider-usb.iso >outrider-usb.iso.sha256)
-rm -r -- "$build/profile"
+rm -r -- "$build/profile" "$build/repo"
 rmdir "$build/out" "$build"
 echo 'Built cache/outrider-usb.iso. Run ./usb-check.sh before booting.'
