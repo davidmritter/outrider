@@ -17,7 +17,7 @@ from outrider_media import boot_media
 from outrider_view import layout
 from outrider_events import MAILBOX, STATE, answer, question, read_state, record
 
-VERSION = "0.4.0-dev"
+VERSION = "0.4.3-dev"
 
 GUIDE = Path("/AGENTS.md") if Path(__file__).parent == Path("/usr/local/bin") else Path(__file__).with_name("AGENTS.md")
 
@@ -46,6 +46,23 @@ def inventory():
     return result
 
 
+def mdns_status(profile):
+    """Report local configuration separately from what a peer can resolve."""
+    if "mdns" not in profile["modules"]:
+        return None
+    result = dict(hostname=socket.gethostname() + ".local", interfaces=None,
+                  service="_outrider._tcp.local" if "ssh" in profile["modules"] else None)
+    try:
+        rows = json.loads(run("resolvectl", "--json=short", "status"))
+        if rows[0]["mDNS"] == "yes":
+            result["interfaces"] = [r["ifname"] for r in rows[1:] if r.get("mDNS") == "yes"]
+        else:
+            result["interfaces"] = []
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError):
+        pass
+    return result
+
+
 def snapshot():
     mem = dict((k.rstrip(":"), int(v)) for k, v, *_ in
                (line.split() for line in Path("/proc/meminfo").read_text().splitlines()))
@@ -68,7 +85,7 @@ def snapshot():
     if "controller" in profile["modules"]:
         from outrider_link import status
         controller = status()
-    return dict(controller=controller, label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
+    return dict(mdns=mdns_status(profile), controller=controller, label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
                 firmware="UEFI" if Path("/sys/firmware/efi").exists() else "BIOS or unknown",
                 uptime_seconds=int(float(Path("/proc/uptime").read_text().split()[0])),
                 memory_mib=mem["MemTotal"] // 1024,
@@ -197,6 +214,8 @@ def main():
     if "decisions" not in enabled:
         for command in ("propose", "challenge", "decide"):
             del descriptions[command]
+    if "mdns" in enabled:
+        descriptions["mdns"] = "Show the local mDNS name, configured service and resolver interfaces"
     if "controller" in enabled:
         descriptions["controller"] = "Show pairing ID, link state and advisory purpose"
     if "diagnostics" in enabled:
@@ -236,7 +255,9 @@ def main():
     if action == "workspace":
         workspace()
         return
-    if action == "controller":
+    if action == "mdns":
+        data = mdns_status(profile)
+    elif action == "controller":
         from outrider_link import status
         data = status()
     elif action == "diagnostics":
@@ -249,6 +270,7 @@ def main():
             missing = [b for b in binaries if not shutil.which(b)]
             modules[name] = dict(available=not missing, missing=missing)
         modules["workspace"]["available"] &= "workspace" in enabled
+        modules["mdns"] = dict(available="mdns" in enabled, authenticated=False)
         modules["controller"] = dict(available="controller" in enabled, executes_actions=False)
         modules["diagnostics"] = dict(available="diagnostics" in enabled)
         modules["workspace"]["requires"] = "interactive root SSH login"

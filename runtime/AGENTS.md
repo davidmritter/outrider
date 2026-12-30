@@ -5,6 +5,9 @@ Start with `outrider capabilities`, `outrider status` and `outrider inventory`. 
 Check `profile.modules` and `commands` in capabilities before using optional features.
 When enabled, `outrider diagnostics` reads failed units and CPU, memory and I/O
 pressure over the last ten seconds. A null result means the probe was unavailable.
+When enabled, `outrider mdns` shows the local discovery name and resolver
+interfaces. An advertisement is an unverified hint. Match the full host key
+fingerprint on the intended console before SSH. Discovery grants no access.
 Confirm machine identity, RAM copy status and the intended disks with the operator.
 An unmounted or removable disk is not automatically safe to modify.
 

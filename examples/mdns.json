@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "hostname": "field-kit",
+  "label": "Field Support",
+  "modules": ["ssh", "mdns"],
+  "login_keys": ["usb.pub"]
+}

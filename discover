@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""List unverified Outrider SSH advertisements on a local mDNS link as JSON."""
+import argparse
+import ipaddress
+import json
+import re
+import subprocess
+import sys
+import time
+
+SERVICE = "_outrider._tcp.local"
+INSTANCE = re.compile(r"([a-z0-9][a-z0-9-]{0,53}-[a-f0-9]{8})\." + re.escape(SERVICE))
+TYPES = {"PTR": 12, "SRV": 33, "A": 1}
+
+
+def query(kind, owner, interface, timeout):
+    args = ["resolvectl", "--protocol=mdns", "--cache=no", "--json=short", "--type=" + kind]
+    if interface:
+        args.append("--interface=" + interface)
+    proc = subprocess.run([*args, "query", owner], capture_output=True, timeout=timeout)
+    if proc.returncode:
+        if kind == "PTR":
+            raise RuntimeError("No mDNS answer. Check the selected link and systemd-resolved.")
+        return []
+    records = []
+    for line in proc.stdout.splitlines():
+        record = json.loads(line)
+        if isinstance(record, dict) and record.get("key") == {"name": owner, "type": TYPES[kind], "class": 1}:
+            records.append(record)
+    return records
+
+
+def discover(interface=None):
+    deadline = time.monotonic() + 12
+
+    def records(kind, name):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Discovery deadline exceeded")
+        try:
+            return query(kind, name, interface, min(4, remaining))
+        except subprocess.TimeoutExpired:
+            if kind == "PTR":
+                raise TimeoutError("No Outrider mDNS answer on this link") from None
+            return []
+
+    names = set()
+    for ptr in records("PTR", SERVICE):
+        instance = ptr.get("name")
+        if isinstance(instance, str) and INSTANCE.fullmatch(instance):
+            names.add(instance)
+    results = []
+    for instance in sorted(names):
+        # Never follow arbitrary names or ports supplied by a multicast peer.
+        host = instance.split(".", 1)[0] + ".local"
+        services = records("SRV", instance)
+        if not services or any(r.get("name") != host or r.get("port") != 22 for r in services):
+            continue
+        addresses = set()
+        for r in records("A", host):
+            raw = r.get("address")
+            if (isinstance(raw, list) and len(raw) == 4
+                    and all(type(n) is int and 0 <= n <= 255 for n in raw)):
+                ip = ipaddress.IPv4Address(bytes(raw))
+                if not (ip.is_unspecified or ip.is_loopback or ip.is_multicast or ip.is_reserved):
+                    addresses.add(str(ip))
+        results.append(dict(hostname=host, ipv4=sorted(addresses), port=22, verified=False))
+    return results
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-i", "--interface", help="restrict resolution to this local interface")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(discover(args.interface), indent=2))
+    except (OSError, ValueError, RuntimeError) as exc:
+        sys.exit(f"discover: {exc}")

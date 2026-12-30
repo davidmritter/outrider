@@ -83,9 +83,11 @@ def selection(keys, profile):
         raise ValueError("Invalid dashboard label")
     modules = config.get("modules")
     if (not isinstance(modules, list) or
-            any(m not in ("ssh", "workspace", "decisions", "diagnostics", "controller") for m in modules)
+            any(m not in ("ssh", "workspace", "decisions", "diagnostics", "controller", "mdns") for m in modules)
             or len(set(modules)) != len(modules)):
         raise ValueError("Expected a unique list of supported modules")
+    if "mdns" in modules and len(host) > 54:
+        raise ValueError("Use at most 54 hostname characters to leave room for the mDNS suffix")
     paths = config.get("login_keys", [])
     if not isinstance(paths, list) or bool(paths) != ("ssh" in modules):
         raise ValueError("Provide a nonempty login_keys list exactly when ssh is enabled")
@@ -117,12 +119,36 @@ def selection(keys, profile):
     return public, "".join(sorted(logins)), signer, certificate
 
 
+def stage_discovery(fs, config):
+    modules = config["modules"]
+    enabled = "mdns" in modules
+    # A shared image needs distinct host labels. systemd expands the wildcard
+    # at boot, so staging never depends on the builder's own identity.
+    suffix = "-????????" if enabled else ""
+    (fs / "etc/hostname").write_text(config["hostname"] + suffix + "\n")
+    systemd = fs / "etc/systemd"
+    resolved = systemd / "resolved.conf.d"
+    resolved.mkdir(exist_ok=True)
+    mode = "yes" if enabled else "no"
+    (resolved / "90-outrider.conf").write_text(f"[Resolve]\nMulticastDNS={mode}\n")
+    if not enabled:
+        return
+    network = systemd / "network/20-ethernet.network.d"
+    network.mkdir(exist_ok=True)
+    (network / "90-outrider.conf").write_text("[Network]\nMulticastDNS=yes\n")
+    if "ssh" in modules:
+        services = systemd / "dnssd"
+        services.mkdir(exist_ok=True)
+        (services / "outrider.dnssd").write_text(
+            "[Service]\nName=%H\nType=_outrider._tcp\nPort=22\nTxtText=transport=ssh\n")
+
+
 def stage(dest, keys, profile=None):
     config, login, signer, certificate = selection(keys, profile)
     enabled = config["modules"]
     shutil.copytree(ROOT / "archiso", dest, symlinks=True)
     fs = dest / "airootfs"
-    (fs / "etc/hostname").write_text(config["hostname"] + "\n")
+    stage_discovery(fs, config)
     (fs / "etc/outrider-profile.json").write_text(json.dumps(config, sort_keys=True) + "\n")
     runtime = ROOT / "runtime"
     (fs / "root/.ssh").mkdir(parents=True)

@@ -91,3 +91,11 @@ class DashboardTest(unittest.TestCase):
         text = "\n".join(row for row, _ in rows)
         self.assertIn("Controller paired   " + "a"*24, text)
         self.assertIn("Purpose (advisory) | Review backups", text)
+
+    def test_mdns_hint(self):
+        self.info["mdns"] = dict(hostname="field-1234.local", interfaces=None)
+        rows, _ = layout(self.info, self.disks, self.state, 80, 24, "dev")
+        self.assertIn("field-1234.local   (unconfirmed)", "\n".join(r[0] for r in rows))
+        self.info["mdns"]["interfaces"] = ["ens3"]
+        rows, _ = layout(self.info, self.disks, self.state, 80, 24, "dev")
+        self.assertIn(" mDNS field-1234.local", [r[0] for r in rows])

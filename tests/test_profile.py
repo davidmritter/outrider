@@ -140,6 +140,40 @@ class ProfileTest(unittest.TestCase):
             caps = json.loads(output.getvalue())
             self.assertFalse(caps["modules"]["workspace"]["available"])
             self.assertFalse(caps["decisions"]["available"])
-            for name in ("workspace", "propose", "challenge", "decide", "diagnostics"):
+            for name in ("workspace", "propose", "challenge", "decide", "diagnostics", "mdns"):
                 self.assertNotIn(name, caps["commands"])
                 self.assertNotIn(name, caps["descriptions"])
+
+    def test_mdns_is_opt_in(self):
+        stage(self.profile, self.keys)
+        systemd = self.fs / "etc/systemd"
+        self.assertIn("MulticastDNS=no", (systemd / "resolved.conf.d/90-outrider.conf").read_text())
+        self.assertFalse(list(systemd.rglob("*.dnssd")))
+        self.assertFalse((systemd / "network/20-ethernet.network.d").exists())
+        self.assertEqual((self.fs / "etc/hostname").read_text(), "outrider\n")
+
+    def test_mdns_without_ssh(self):
+        spec = dict(version=1, hostname="desk", modules=["mdns"])
+        stage(self.profile, self.keys, self.config(spec))
+        systemd = self.fs / "etc/systemd"
+        self.assertIn("MulticastDNS=yes", (systemd / "resolved.conf.d/90-outrider.conf").read_text())
+        self.assertIn("MulticastDNS=yes",
+                      (systemd / "network/20-ethernet.network.d/90-outrider.conf").read_text())
+        self.assertFalse(list(systemd.rglob("*.dnssd")))
+        self.assertEqual((systemd / "system/sshd.service").readlink(), Path("/dev/null"))
+
+    def test_mdns_example(self):
+        spec = json.loads((ROOT / "examples/mdns.json").read_text())
+        stage(self.profile, self.keys, self.config(spec))
+        self.assertEqual((self.fs / "etc/hostname").read_text(), "field-kit-????????\n")
+        service = self.fs / "etc/systemd/dnssd/outrider.dnssd"
+        self.assertEqual(service.read_text().splitlines(), [
+            "[Service]", "Name=%H", "Type=_outrider._tcp", "Port=22", "TxtText=transport=ssh"])
+        self.assertFalse((self.fs / "etc/outrider-controller.crt").exists())
+
+    def test_mdns_label_boundary(self):
+        spec = dict(version=1, hostname="x"*55, modules=["mdns"])
+        with self.assertRaises(ValueError):
+            stage(self.profile, self.keys, self.config(spec))
+        stage(self.profile, self.keys, self.config(spec | dict(hostname="x"*54)))
+        self.assertEqual(len((self.fs / "etc/hostname").read_text().strip()), 63)
