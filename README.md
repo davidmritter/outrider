@@ -1,6 +1,6 @@
 # Outrider
 
-> **Early alpha · 0.4.6 in development**
+> **Early alpha · 0.4.7 in development**
 > Test in disposable virtual machines. The image is unsigned, SSH access grants root privileges, and writing an image erases the selected drive. Keep real disks and production credentials out of testing.
 
 Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An administrator or software agent can inspect hardware over key-only SSH, report progress to the person at the machine and request feedback. The local dashboard works offline. No cloud account or AI provider is required.
@@ -30,14 +30,14 @@ The CLI is `outrider`. Use a fresh build and state directory when switching vers
 
 ## Build your first image
 
-Follow the [first-boot guide](docs/first-boot.md) for prerequisites, setup choices and troubleshooting. On a prepared disposable Arch builder, start with a local profile.
+The [pinned builder](builder/README.md) runs Archiso inside a fresh VM. On x86-64 Linux with KVM, Python 3.10+, curl, bsdtar and QEMU with 9p support, allow 16 GiB for the guest plus host memory and 10 GiB of free disk space. Follow the [first-boot guide](docs/first-boot.md) or run these commands from a clean checkout.
 
 ```sh
 ./outrider-setup init
-./outrider-setup check
-./build-usb --profile run/first/profile.json
-./usb-check.sh --profile run/first/profile.json
+./build-vm
 ```
+
+For two independent builds with a byte comparison, use `./build-vm --repeat` in place of the second command. Add `--offline` when all pinned inputs are cached. You can also [build directly on Arch](#native-archiso-build).
 
 On a graphical QEMU host use `./outrider-setup vm` or `./outrider-setup vm --uefi` for an isolated, diskless preview. Both start without network adapters.
 
@@ -238,6 +238,8 @@ All profiles use the same locked packages. Selection controls services, commands
 
 ### Reproducing a build
 
+For the simplest repeat check, move aside any existing outputs and run `./build-vm --repeat --profile examples/local.json`. The [builder lock](builder/environment.lock) pins the base Arch ISO and extra packages for each fresh VM. See [cache and update instructions](builder/README.md) for offline use and deliberate changes.
+
 [The lock file](archiso/packages.lock) records the requested package names, the resolved x86-64 dependency set (versions, repositories, filenames and SHA-256 digests), seven builder tool versions and a UTC build epoch. The build checks the installed tools before creating a temporary pacman repository populated only from those locked archives. Pacman requires Arch package signatures. A missing or invalid package stops the build. The guest does not need network access to boot.
 
 - Use the same source revision, builder environment, profile and public keys for both builds. A newly generated key changes the ISO. SSH host keys are generated on each boot. Keep the controller's private keys off the builder when supplying existing public keys.
@@ -261,6 +263,8 @@ All profiles use the same locked packages. Selection controls services, commands
 The ISO is unsigned. Secure Boot is untested.
 
 ### Native image validation
+
+The 0.4.7 pinned builder produced matching ISO files, checksums and manifests from two fresh offline QEMU builders with one SSH public key. The first image booted as a BIOS CD and the second as a UEFI USB device. Both copied to RAM, ran the dashboard, enforced public-key SSH and matched all 160 locked packages.
 
 An isolated controller VM authenticated separate Linux accounts for the BIOS and UEFI tests. Operators paired boots and assigned purposes. Unauthorized changes were denied and audited, and revoking a viewer grant ended its active watch.
 

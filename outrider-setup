@@ -60,7 +60,7 @@ def wifi(path):
 def init(args):
     path = PROFILE
     if path.exists() or path.is_symlink():
-        raise ValueError("run/first/profile.json already exists. Edit it or run ./outrider-setup check")
+        raise ValueError("run/first/profile.json already exists. Edit it or run ./build-vm")
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", args.hostname):
         raise ValueError("Expected a lowercase hostname, 1-63 characters")
     if path.resolve().is_relative_to(ROOT / "archiso"):
@@ -83,7 +83,7 @@ def init(args):
             out.write(login)
     private_file(path, config)
     stage["selection"](None, path)
-    print("Created run/first/profile.json. Next run ./outrider-setup check")
+    print("Created run/first/profile.json. Next run ./build-vm (or ./outrider-setup check for a native Arch build)")
 
 
 def check(args):
@@ -174,7 +174,7 @@ def main():
     create.add_argument("--wifi", action="store_true", help="prompt for a WPA2-Personal network")
     wireless = commands.add_parser("wifi", help="save a private network file for an existing profile")
     wireless.add_argument("file", type=Path)
-    inspect = commands.add_parser("check", help="check build prerequisites without installing anything")
+    inspect = commands.add_parser("check", help="check native Arch build prerequisites without installing anything")
     inspect.add_argument("--profile", type=Path, default=PROFILE)
     inspect.add_argument("--offline", action="store_true")
     boot = commands.add_parser("vm", help="start a diskless, network-isolated QEMU preview")

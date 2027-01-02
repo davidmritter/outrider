@@ -12,15 +12,14 @@ flowchart LR
 
 ## 1. Choose a builder
 
-Use a disposable x86-64 Arch Linux VM with at least 8 GiB free for the build plus package cache space, a working Arch keyring and internet access for the first build. Start with a current, fully upgraded system. Install the tools **inside the disposable builder**.
+The [pinned VM builder](../builder/README.md) works from an x86-64 Linux host with Git, Python 3.10+, curl, bsdtar and QEMU with 9p support. Run as a regular user with access to `/dev/kvm`. Allow 16 GiB of RAM for the guest plus memory for the host, 10 GiB of free disk space and an internet connection for the first download. Arch and its build tools run inside the disposable VM.
 
 ```sh
-sudo pacman -S --needed git python archiso arch-install-scripts dosfstools libisoburn mtools squashfs-tools openssh curl
 git clone https://github.com/davidmritter/outrider.git
 cd outrider
 ```
 
-Use a regular account with user namespaces and subordinate UID/GID ranges supported by your version of mkarchiso. A dedicated disposable root builder is also an option. Use the same builder account throughout. The [package lock](../archiso/packages.lock) pins builder tool versions. On rolling Arch, the latest packages can differ. Check before investing time in a build.
+If your host cannot run this VM, follow the [native Arch instructions](#alternative-native-arch-builder). You can still try the browser demo without QEMU.
 
 ## 2. Make one profile
 
@@ -42,6 +41,26 @@ This creates `run/first/profile.json` with the terminal dashboard and diagnostic
 Only supply an Ed25519 **public** key. The tool copies the key without its comment. Keep the corresponding private key on the administrator machine. Existing files are never overwritten.
 
 ## 3. Check, build and verify
+
+```sh
+./build-vm
+```
+
+The command reads `run/first/profile.json`, checks the pinned inputs, starts a temporary builder and verifies the resulting ISO. Look for `Verified cache/outrider-usb.iso`. Keep the ISO, checksum and manifest together.
+
+- To test reproducibility on the first run, use `./build-vm --repeat` instead. It compares two fresh VM builds before publishing any output.
+- To use a different profile, supply `--profile FILE`. To prohibit downloads, supply `--offline` with a [populated cache](../builder/README.md#cache-and-troubleshooting).
+- The native preflight below checks Arch tools on the host. Skip it when using `build-vm`.
+
+### Alternative native Arch builder
+
+On a disposable, fully updated Arch builder with an initialized keyring, allow 8 GiB of working space plus the package cache. Install the tools inside that VM. The [native build](../README.md#native-archiso-build) requires the exact versions in the live lock. Use an account with the required namespace permissions or a dedicated disposable root builder.
+
+```sh
+sudo pacman -S --needed git python archiso arch-install-scripts dosfstools libisoburn mtools squashfs-tools openssh curl
+```
+
+Create your profile as in step 2, then run these commands.
 
 ```sh
 ./outrider-setup check
@@ -68,7 +87,7 @@ The launcher checks the ISO against its local checksum and uses a virtual CD-ROM
 Look for a screen like this after automatic boot.
 
 ```text
- OUTRIDER   0.4.6-dev   field-kit   up 0:00:20
+ OUTRIDER   0.4.7-dev   field-kit   up 0:00:20
  No non-loopback interfaces
  SSH disabled by profile   UEFI   RAM copy yes
  ...
@@ -109,6 +128,7 @@ On supported Wi-Fi adapters the live system uses [wpa_supplicant](https://man.ar
 
 | Symptom | What to check |
 | --- | --- |
+| VM builder cannot start | Check KVM access, available memory and [host tools](../builder/README.md). The builder requires KVM even though the smaller preview supports software emulation. |
 | Existing profile or ISO | Reuse the profile or choose a new directory. Move all three previous outputs aside before building again. |
 | Locked builder version mismatch | Compare the reported versions with the third line of the lock. Use a matching builder snapshot. Avoid partial upgrades and keep the lock unchanged for a first build. |
 | Missing package or signature | Retry on a connected builder or supply the matching signed archives. Keep signature verification enabled. |
