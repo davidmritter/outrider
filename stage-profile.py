@@ -128,6 +128,10 @@ def selection(keys, profile):
     else:
         keys = profile.parent
         config = json.loads(profile.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    return validate_profile(keys, config)
+
+
+def validate_profile(keys, config):
     allowed = {"version", "hostname", "label", "modules", "login_keys", "decision_key", "controller", "wifi"}
     if not isinstance(config, dict) or set(config) - allowed:
         raise ValueError("Expected a profile object with only supported fields")

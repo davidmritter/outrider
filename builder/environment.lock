@@ -1,0 +1,7 @@
+iso 2026.12.01 f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468
+archiso 92-1 extra archiso-92-1-any.pkg.tar.zst a79f7a3a3032295e9d041c759e47ee4324166aa4c1cf19a4c3e5550ade5312e2
+erofs-utils 1.9.4-2 extra erofs-utils-1.9.4-2-x86_64.pkg.tar.zst 92a78e60316f6ca150c56f2c61721679e1931b32d805a4b19afe4adadd811994
+libburn 1.5.8-1 extra libburn-1.5.8-1-x86_64.pkg.tar.zst ad1d122cad730d827dbcac09f554556b35d2516a9aebcef01db337dc268cdfa8
+libdeflate 1.26-1 extra libdeflate-1.26-1-x86_64.pkg.tar.zst 3bd3b1ca9a333ab97ebb55f760963f64817b6c4c0d54747b37187f36ab60deab
+libisoburn 1.5.8.2-1 extra libisoburn-1.5.8.2-1-x86_64.pkg.tar.zst 8702472232e805676e46961948ef28980c97c56329cbc00e9861ba2218892beb
+libisofs 1.5.8.2-2 extra libisofs-1.5.8.2-2-x86_64.pkg.tar.zst ede3c95bf2b4065dc0f4719b33af99e3cc23eb2a5731049d1a91c6709f990d52

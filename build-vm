@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Build and verify an Outrider ISO inside a disposable, pinned Arch VM."""
+import argparse
+import filecmp
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import runpy
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent
+CACHE = ROOT / "cache"
+BUILDER = ROOT / "builder"
+IMAGE = "outrider-usb.iso"
+OUTPUTS = (IMAGE, IMAGE + ".packages", IMAGE + ".sha256")
+lock = runpy.run_path(str(ROOT / "package-lock.py"))
+stage = runpy.run_path(str(ROOT / "stage-profile.py"))
+
+
+def environment(text):
+    iso, *rows = text.splitlines()
+    match = re.fullmatch(r"iso (\d{4}\.\d{2}\.\d{2}) ([a-f0-9]{64})", iso)
+    if not match or not rows:
+        raise ValueError("Invalid builder environment lock")
+    return match[1], match[2], lock["parse_packages"](rows)
+
+
+def bundle(inputs, profile):
+    # Transfer only explicitly selected profile files, never the checkout or
+    # administrator directory. Validate before using filenames as archive paths.
+    if profile.is_symlink() or not profile.is_file():
+        raise ValueError("Use ./outrider-setup init or --profile with a regular JSON file")
+    raw = profile.read_bytes()
+    config = json.loads(raw.decode("utf-8"), object_pairs_hook=stage["unique_fields"])
+    stage["validate_profile"](profile.parent, config)
+    names = config.get("login_keys", []) + config.get("wifi", [])
+    if "controller" in config:
+        names.append(config["controller"]["ca"])
+    if "decision_key" in config:
+        names.append(config["decision_key"])
+    if "wifi" in config:
+        print("Keep this ISO private. It contains reusable Wi-Fi credentials.")
+    with tarfile.open(inputs / "source.tar", "w") as archive:
+        for name in ("build-usb", "usb-check.sh", "package-lock.py", "stage-profile.py",
+                     "controller/asset_identity.py", "archiso"):
+            archive.add(ROOT / name, arcname=name)
+        for name in (*stage["MODULES"], "AGENTS.md", "outrider-dashboard.service",
+                     "outrider_diagnostics.py", "outrider_link.py", "outrider-link.service",
+                     "outrider-asset.service"):
+            archive.add(ROOT / "runtime" / name, arcname="runtime/" + name)
+        entry = tarfile.TarInfo("run/profile.json")
+        entry.mode = 0o600
+        entry.size = len(raw)
+        archive.addfile(entry, io.BytesIO(raw))
+        for name in names:
+            path = profile.parent / name
+            if name != path.name or path.is_symlink() or not path.is_file():
+                raise ValueError("Expected a regular file beside the profile")
+            archive.add(path, arcname="run/" + name)
+    shutil.copyfile(BUILDER / "guest.sh", inputs / "guest.sh")
+
+
+def prepare(work, profile, offline):
+    inputs = work / "inputs"
+    inputs.mkdir()
+    bundle(inputs, profile)
+    version, digest, extras = environment((BUILDER / "environment.lock").read_text())
+    _, _, packages = lock["parse"](lock["LOCK"].read_text())
+    print("Checking pinned Arch ISO and signed package inputs", flush=True)
+    iso = lock["obtain"](f"archlinux-{version}-x86_64.iso",
+                         [f"https://archive.archlinux.org/iso/{version}/"], offline)
+    shutil.copyfile(iso, work / "base.iso")
+    if lock["checksum"](work / "base.iso") != digest:
+        raise ValueError("Builder ISO SHA-256 mismatch")
+    subprocess.run(["bsdtar", "-xf", "base.iso", "arch/boot/x86_64/vmlinuz-linux",
+                    "arch/boot/x86_64/initramfs-linux.img"], cwd=work, check=True)
+    lock["copy_inputs"](inputs / "tools", extras, offline)
+    lock["copy_inputs"](inputs / "packages", packages, offline)
+    return "ARCH_" + version.replace(".", "")[:6], packages
+
+
+def command(label, result):
+    kernel = "arch/boot/x86_64/"
+    args = (f'archisobasedir=arch archisolabel={label} console=ttyS0 '
+            'systemd.run="/usr/bin/mount -t 9p -o ro,trans=virtio,version=9p2000.L inputs /mnt" '
+            'systemd.run="/usr/bin/bash /mnt/guest.sh" '
+            'systemd.run_success_action=poweroff systemd.run_failure_action=poweroff')
+    return ["qemu-system-x86_64", "-no-user-config", "-accel", "kvm", "-cpu", "host",
+            "-smp", "4", "-m", "16384", "-display", "none", "-no-reboot", "-nic", "none",
+            "-serial", "file:" + result + "/console.log", "-cdrom", "base.iso",
+            "-kernel", kernel + "vmlinuz-linux", "-initrd", kernel + "initramfs-linux.img",
+            "-append", args, "-virtfs",
+            "local,path=inputs,mount_tag=inputs,security_model=none,readonly=on",
+            "-virtfs", f"local,path={result},mount_tag=result,security_model=none"]
+
+
+def build(work, label, name, packages):
+    result = work / name
+    result.mkdir()
+    status = result / "status"
+    deadline = time.monotonic() + 3600
+    last = ""
+    with subprocess.Popen(command(label, name), cwd=work) as proc:
+        try:
+            while proc.poll() is None:
+                if time.monotonic() > deadline:
+                    raise ValueError("Builder exceeded one hour")
+                current = status.read_text().strip() if status.is_file() else ""
+                if current and current != last:
+                    print(f"{name}: {current}", flush=True)
+                    last = current
+                time.sleep(1)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    if proc.returncode or not status.is_file() or status.read_text().strip() != "complete":
+        raise ValueError(f"VM failed during {last or 'boot'}")
+    for filename in OUTPUTS:
+        path = result / filename
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Missing or invalid VM output")
+        path.chmod(0o600)
+    digest = lock["checksum"](result / IMAGE)
+    if (result / (IMAGE + ".sha256")).read_text() != f"{digest}  {IMAGE}\n":
+        raise ValueError("Exported ISO checksum mismatch")
+    lock["verify"](result / (IMAGE + ".packages"), packages)
+    print(f"{name} SHA-256 {digest}", flush=True)
+    return result
+
+
+def compare(first, second):
+    for filename in OUTPUTS:
+        if not filecmp.cmp(first / filename, second / filename, shallow=False):
+            raise ValueError(f"Independent builds differ: {filename}")
+    print("Two fresh VMs produced byte-identical images, manifests and checksums.")
+
+
+def run(args):
+    needed = ["qemu-system-x86_64", "bsdtar"] + ([] if args.offline else ["curl"])
+    missing = [tool for tool in needed if not shutil.which(tool)]
+    if missing:
+        raise ValueError("Install missing host tools: " + ", ".join(missing))
+    if platform.machine() != "x86_64" or not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        raise ValueError("Use an x86-64 Linux host with access to /dev/kvm")
+    CACHE.mkdir(exist_ok=True)
+    if any(os.path.lexists(CACHE / name) for name in OUTPUTS):
+        raise ValueError("Move the existing ISO, manifest and checksum aside before building")
+    with tempfile.TemporaryDirectory(dir=CACHE, prefix="builder-") as directory:
+        work = Path(directory)
+        label, packages = prepare(work, args.profile, args.offline)
+        try:
+            first = build(work, label, "first", packages)
+            if args.repeat:
+                compare(first, build(work, label, "second", packages))
+        except (OSError, ValueError):
+            logs = Path(tempfile.mkdtemp(dir=CACHE, prefix="failed-builder-"))
+            for log in work.glob("*/*.log"):
+                if not log.is_symlink():
+                    shutil.copyfile(log, logs / (log.parent.name + "-" + log.name))
+            print(f"Private diagnostic logs in {logs}. Do not publish raw logs.")
+            raise
+        for name in OUTPUTS:
+            os.link(first / name, CACHE / name)
+    print("Verified cache/outrider-usb.iso. Preview with ./outrider-setup vm")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", type=Path, default=ROOT / "run/first/profile.json")
+    parser.add_argument("--offline", action="store_true", help="require all ISO and package inputs locally")
+    parser.add_argument("--repeat", action="store_true", help="require byte equality across two fresh VMs")
+    try:
+        run(parser.parse_args())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"build-vm: {error}")

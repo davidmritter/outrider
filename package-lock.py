@@ -32,6 +32,13 @@ def parse(text):
     tag, *tools = builder.split()
     if tag != "tools" or [t.partition("=")[0] for t in tools] != list(TOOLS):
         raise ValueError("Invalid builder tool list")
+    packages = parse_packages(rows)
+    if not set(roots()).issubset(packages):
+        raise ValueError("Missing required packages in lock")
+    return int(header.split()[1]), tools, packages
+
+
+def parse_packages(rows):
     packages = {}
     for row in rows:
         name, version, repo, filename, digest = row.split()
@@ -42,9 +49,7 @@ def parse(text):
                 or not re.fullmatch("[a-f0-9]{64}", digest)):
             raise ValueError(f"Invalid or duplicate lock entry for {name}")
         packages[name] = version, repo, filename, digest
-    if not set(roots()).issubset(packages):
-        raise ValueError("Missing required packages in lock")
-    return int(header.split()[1]), tools, packages
+    return packages
 
 
 def update(date):
@@ -100,8 +105,7 @@ def obtain(filename, urls, offline):
     raise ValueError(f"Cannot fetch locked input {filename}")
 
 
-def prepare(profile, packages, offline):
-    repo = profile.parent / "repo"
+def copy_inputs(repo, packages, offline):
     repo.mkdir()
     archives = []
     for name, (_, source, filename, digest) in packages.items():
@@ -113,6 +117,12 @@ def prepare(profile, packages, offline):
         if checksum(repo / filename) != digest:
             raise ValueError(f"SHA-256 mismatch: {filename}")
         archives.append(filename)
+    return archives
+
+
+def prepare(profile, packages, offline):
+    repo = profile.parent / "repo"
+    archives = copy_inputs(repo, packages, offline)
     subprocess.run(["repo-add", "-q", "--include-sigs", "outrider.db.tar.gz", *archives],
                    cwd=repo, check=True, stdout=subprocess.DEVNULL)
     # Only this repository is visible to the installer. Pacman still checks
