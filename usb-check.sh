@@ -42,7 +42,12 @@ if [[ ! -f "$fs/etc/outrider-approvers" ]] && grep -q '/etc/outrider-approvers$'
     echo 'Unexpected decision key' >&2
     exit 1
 fi
-for optional in etc/systemd/dnssd/outrider.dnssd etc/systemd/network/20-ethernet.network.d/90-outrider.conf \
+if [[ -f "$fs/etc/outrider-wifi.conf" ]]; then
+    grep -Eq '^-rw------- +0/0 +.*etc/outrider-wifi.conf$' "$tmp/files"
+fi
+for optional in etc/outrider-wifi.conf etc/udev/rules.d/90-outrider-wifi.rules \
+    etc/systemd/{network/15-wifi.network,system/outrider-wifi@.service} \
+    etc/systemd/dnssd/outrider.dnssd etc/systemd/network/20-ethernet.network.d/90-outrider.conf \
     usr/local/bin/{outrider_diagnostics,outrider_link,asset_identity}.py etc/outrider-controller.crt etc/sysusers.d/outrider-link.conf \
     etc/systemd/system/{outrider-link,outrider-asset}.service \
     etc/systemd/system/multi-user.target.wants/{sshd,outrider-display,outrider-link,outrider-asset}.service; do

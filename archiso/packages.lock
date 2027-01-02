@@ -1,5 +1,5 @@
-epoch 1798502400
-roots base iproute2 kexec-tools linux linux-firmware mkinitcpio mkinitcpio-archiso openssh pv python syslinux tmux util-linux
+epoch 1798848000
+roots base iproute2 kexec-tools linux linux-firmware mkinitcpio mkinitcpio-archiso openssh pv python syslinux tmux util-linux wpa_supplicant
 tools arch-install-scripts=32-1 archiso=92-1 dosfstools=4.2-5 libisoburn=1.5.8.2-1 mtools=1:4.0.50-1 pacman=7.1.0.r9.g54d9411-4 squashfs-tools=4.7.5-1
 acl 2.4.0-1 core acl-2.4.0-1-x86_64.pkg.tar.zst dca9ec50cf51243b86a67367a55e78b1851d31240b1edaf9c011f8511765d999
 archlinux-keyring 20261204-1 core archlinux-keyring-20261204-1-any.pkg.tar.zst adddf1ca7b3f89731c9821b6dad9f69c438a407bc977ff43c16f7d0cfc1d3303
@@ -22,6 +22,7 @@ dbus-broker-units 37-3 core dbus-broker-units-37-3-x86_64.pkg.tar.zst f3f73e7c81
 dbus-units 37-3 core dbus-units-37-3-x86_64.pkg.tar.zst b3c4dee19391724893993ed993522846368bb38257daae4182de980255a995cc
 device-mapper 2.03.44-1 core device-mapper-2.03.44-1-x86_64.pkg.tar.zst 8cdc3e90c1ad75ea0c3e563645ac519b5517ee5dd0f817fb39e54f16d79678b1
 diffutils 3.12-2 core diffutils-3.12-2-x86_64.pkg.tar.zst 53830e09d46ceccde48a0fc1dcee026902e2a639a1b8a5e2a091d2a9d90b6967
+duktape 2.7.0-7 extra duktape-2.7.0-7-x86_64.pkg.tar.zst 92452979e8cc6f34558ee4d9c3f34f8b7e0d7a8ebff94296b68c7926f00895cd
 e2fsprogs 1.47.4-1 core e2fsprogs-1.47.4-1-x86_64.pkg.tar.zst a78971bbbe0ae89d15a0cbbc952e64462edc5a6f991c1bb9cefd0539ca548bd4
 expat 2.11.0-1 core expat-2.11.0-1-x86_64.pkg.tar.zst 56376e57f46331bf7ebee2e0ccf2773a0683e3fff6fbd92c36613e665f4ca715
 file 5.48-1 core file-5.48-1-x86_64.pkg.tar.zst b77fe84e1dda2f32fcd11a004347c0a0c6bb9806376533c78abd78b4ea779af2
@@ -76,7 +77,7 @@ libnfnetlink 1.0.2-2 core libnfnetlink-1.0.2-2-x86_64.pkg.tar.zst b06f0d8f2723ac
 libnftnl 1.3.2-1 core libnftnl-1.3.2-1-x86_64.pkg.tar.zst 99114ae2579be7e4cdd553209394572c75751e3af9a3581d742f59a558f08620
 libnghttp2 1.72.0-1 core libnghttp2-1.72.0-1-x86_64.pkg.tar.zst 44e56fae53cd8ceacccf057db82bb1b07377b5501fe7a97707c06fc11cf1ac98
 libnghttp3 1.20.0-1 core libnghttp3-1.20.0-1-x86_64.pkg.tar.zst 8dd1116b97261118f0606950e0722f19df9d288c6210d42eb826ff9043e65531
-libngtcp2 1.27.0-1 core libngtcp2-1.27.0-1-x86_64.pkg.tar.zst ce99b563a4d7255a481671cace45dfca2f0c745baabece880f82806c56b02b98
+libngtcp2 1.27.1-1 core libngtcp2-1.27.1-1-x86_64.pkg.tar.zst b896e476f332c9cc4adac33e058f0c5fee5db9bf46fd163f7840751cebbe3003
 libnl 3.12.0-2 core libnl-3.12.0-2-x86_64.pkg.tar.zst b70d8a8cbeda1f9a7c6565a805c7751bbbf0b302c399259b977eaeff647d9d4c
 libnsl 2.0.1-2 core libnsl-2.0.1-2-x86_64.pkg.tar.zst 4ba7b85b42fbda5a1f07e15b8f91c60faa4c5f9168cc27d49fcd20e3a3be8bd8
 libp11-kit 0.26.6-1 core libp11-kit-0.26.6-1-x86_64.pkg.tar.zst d7aeee5e9f20e0af6d682c853ab9cf8fdc60f1140b222e23dc03be8e26e70669
@@ -99,20 +100,20 @@ libxml2 2.15.4-1 core libxml2-2.15.4-1-x86_64.pkg.tar.zst a6b5c30f51a7ca7c85348d
 licenses 20240728-1 core licenses-20240728-1-any.pkg.tar.zst 47e9f4ad914da21f6326cc4eb84a788043523191f80d8e661b936b25d7fa1879
 linux 7.3.11.arch1-2 core linux-7.3.11.arch1-2-x86_64.pkg.tar.zst a26197d0d41e819ac89554e80f9383137c5e7e8441145ac5bd81e28d14beec82
 linux-api-headers 7.4-1 core linux-api-headers-7.4-1-x86_64.pkg.tar.zst c73d62767215cff7326e97e1663e031a39c0394757e8dc126cf305052d862939
-linux-firmware 20261224-1 core linux-firmware-20261224-1-any.pkg.tar.zst b0a4c9dbbc12c0e5ae2c7ee517cc7720e82f80dda07e462c732947cb0c087e20
-linux-firmware-amd 20261224-1 core linux-firmware-amd-20261224-1-any.pkg.tar.zst b0b34f58b389234ac4531addde165a72bda5789693aa7fd1b61303ed7e1d197c
-linux-firmware-amdgpu 20261224-1 core linux-firmware-amdgpu-20261224-1-any.pkg.tar.zst 6411c8828da5562440ac549c28d0d49ea2be4ef323cbb4f8d273e7d13f33c88e
-linux-firmware-atheros 20261224-1 core linux-firmware-atheros-20261224-1-any.pkg.tar.zst ba4ce58f120d2ecf481e14b50d466ef100f4546b929b9e670145761068532085
-linux-firmware-broadcom 20261224-1 core linux-firmware-broadcom-20261224-1-any.pkg.tar.zst dac7f19877ac02375fd5c4c82062c2b59bb37d93723d91e6f714003ae77ad65c
-linux-firmware-cirrus 20261224-1 core linux-firmware-cirrus-20261224-1-any.pkg.tar.zst 57f2b656c2f74bcf08197923e908bd60951ecc76307d45f1b77714625ae10181
-linux-firmware-intel 20261224-1 core linux-firmware-intel-20261224-1-any.pkg.tar.zst 8bf584b165f87649c3c415afb521c38c09c5b97efc206fc5881dd42b797c2b75
-linux-firmware-mediatek 20261224-1 core linux-firmware-mediatek-20261224-1-any.pkg.tar.zst 55b4872540d265b549edf1d216173c367d12622379bcc56605eadd9efd32e6f7
-linux-firmware-nvidia 20261224-1 core linux-firmware-nvidia-20261224-1-any.pkg.tar.zst 8739ff1170e7ae209f9585d63591df5c49c90093974f895587e7e6fb86f8198c
-linux-firmware-other 20261224-1 core linux-firmware-other-20261224-1-any.pkg.tar.zst 9c7c750e9de4851d31f790b0573a1fe6c19e44a507aff96c5092480a9f03058d
-linux-firmware-radeon 20261224-1 core linux-firmware-radeon-20261224-1-any.pkg.tar.zst de4bfa8f0e29c51aeba23dce3a929936b983a789a8d76924baa39163393183f5
-linux-firmware-realtek 20261224-1 core linux-firmware-realtek-20261224-1-any.pkg.tar.zst 443f88ffa49be5b0f8b959299fd97778a8846667b0c2e12e569dc7bd37625cbb
-linux-firmware-ti 20261224-1 core linux-firmware-ti-20261224-1-any.pkg.tar.zst 95ec7d1f3f7032ddd9d7339472a2e4b95a9fbcb3eaea5349796cef7fdf5236ef
-linux-firmware-whence 20261224-1 core linux-firmware-whence-20261224-1-any.pkg.tar.zst a50955c8770dc36e910db1e16c66ea82b3847b780505db667de07691bd8549f8
+linux-firmware 20261224-2 core linux-firmware-20261224-2-any.pkg.tar.zst 8561dcfcc1b8338719d56b1ad8dd97a93165760ac703e81b11a446aeb059d8fb
+linux-firmware-amd 20261224-2 core linux-firmware-amd-20261224-2-any.pkg.tar.zst abfceeb0be07558f20a39f26b7124a408bb19f7ea5a7d36cb0065114ab158d2c
+linux-firmware-amdgpu 20261224-2 core linux-firmware-amdgpu-20261224-2-any.pkg.tar.zst ca9f3ece76328e20ff171a5a17769f2de73d0e85dfed666433aa71d1937ccdcb
+linux-firmware-atheros 20261224-2 core linux-firmware-atheros-20261224-2-any.pkg.tar.zst 1af27690cd7568713521029744b9e278424a5b7e677a671d6c39cc179c67698f
+linux-firmware-broadcom 20261224-2 core linux-firmware-broadcom-20261224-2-any.pkg.tar.zst 8dcb9be6bb8fbb17551184a5bc693d5c99afd4631f90dc0313721de9fdf35303
+linux-firmware-cirrus 20261224-2 core linux-firmware-cirrus-20261224-2-any.pkg.tar.zst f329aa7e99cde1f9b35a1d03a56cdb69cb60569fdf8e91718009910b2c137677
+linux-firmware-intel 20261224-2 core linux-firmware-intel-20261224-2-any.pkg.tar.zst e31fcf4058756ace4211158c97134fac9ad7e05c2053c17e556a1bfde4cc1c71
+linux-firmware-mediatek 20261224-2 core linux-firmware-mediatek-20261224-2-any.pkg.tar.zst 71436c59a12fca9fae546f392399c9e51e8d15e4d08f123d56a9e84678228b17
+linux-firmware-nvidia 20261224-2 core linux-firmware-nvidia-20261224-2-any.pkg.tar.zst 42e1d1fba30a4471688923ebc8b7a34ddaca167094717a5b5b4aef83e5328329
+linux-firmware-other 20261224-2 core linux-firmware-other-20261224-2-any.pkg.tar.zst a43f63324246f2316829bdaac6534e292a1f28d37b9d1193a642020dc30fe7e3
+linux-firmware-radeon 20261224-2 core linux-firmware-radeon-20261224-2-any.pkg.tar.zst 016aa4e69d1c8ec5f399b987344e7050923e46700c3fd33d10116a8733db5674
+linux-firmware-realtek 20261224-2 core linux-firmware-realtek-20261224-2-any.pkg.tar.zst 86a40d703d5415df21e355aaced1b3d19daf2659fa913a3c03c401db947ecaa5
+linux-firmware-ti 20261224-2 core linux-firmware-ti-20261224-2-any.pkg.tar.zst cd531812dc4fcc0e87f66eb678b1602517823535bcaa644acfe3c0eeacd93e0a
+linux-firmware-whence 20261224-2 core linux-firmware-whence-20261224-2-any.pkg.tar.zst 3b065d66eb2a9da904ea4069d0cc3acc9a6ae39316daa0ba908e08cc5f21738e
 lmdb 0.9.35-1 extra lmdb-0.9.35-1-x86_64.pkg.tar.zst 50ae8083860e1ffadf4fab3c173a043fd97be41f5ceda7d2e77c528cd84d2386
 lz4 1:1.11.1-1 core lz4-1:1.11.1-1-x86_64.pkg.tar.zst 38ba71e406d8aae5bf90423959163e7a60933a0c0a540e84f32fdee02ca769e3
 mkinitcpio 42.2-1 core mkinitcpio-42.2-1-any.pkg.tar.zst 7c412bc5f45a145e11794d85d0c7945f038452a29655af4d4d433db1ae9db972
@@ -134,7 +135,9 @@ pam 1.7.4-1 core pam-1.7.4-1-x86_64.pkg.tar.zst 6fd2ce7610610e8010885e6a9c355cbb
 pambase 20260616-1 core pambase-20260616-1-any.pkg.tar.zst 306265b486e3f7d2854d583202409cdd90f131368c92aa56f845822a5d2bbf65
 pciutils 3.15.0-1 core pciutils-3.15.0-1-x86_64.pkg.tar.zst 994429cef5db515b020bc5125faab04a441677837ebc16f03da53aecca213915
 pcre2 10.50-1 core pcre2-10.50-1-x86_64.pkg.tar.zst bf0822053028156773e490815bd16d67b0cdb28486ede23ef627daf19ae63c02
+pcsclite 2.5.5-1 extra pcsclite-2.5.5-1-x86_64.pkg.tar.zst 97a61e81f6023722e3549358220a0cddaca24e0da89ccc39eed15132e5954c4c
 pinentry 1.3.3-1 core pinentry-1.3.3-1-x86_64.pkg.tar.zst 16dfcc18fc60f8c654687970a9b7253ce17a987c44119fe2ee37c760460fc557
+polkit 128-2 extra polkit-128-2-x86_64.pkg.tar.zst 88f441152eaa917224e44c8220908abc1dd85d6bb83a9e52152ca2fefd3525a2
 popt 1.19-2 core popt-1.19-2-x86_64.pkg.tar.zst 877635962b604efa79409c3d423f4fdffc4868776af3e0e804cc94a0b57ca151
 procps-ng 4.0.8-1 core procps-ng-4.0.8-1-x86_64.pkg.tar.zst 390b3f2a820e47f666a423aaf09ca5253d6b1ed07f99cd9f25231393f4443678
 psmisc 23.7-2 core psmisc-23.7-2-x86_64.pkg.tar.zst b6722605ae0f2912d7498e87839c702275bfd9280b076e92e80474a847561bd4
@@ -154,6 +157,7 @@ tpm2-tss 4.2.2s-2 core tpm2-tss-4.2.2s-2-x86_64.pkg.tar.zst 04bae6177ed83b204bc4
 tzdata 2026f-1 core tzdata-2026f-1-x86_64.pkg.tar.zst 01436856cacfbac7eb539a25a91570f6c6a806d3bd2bfb2bcdf79e8bc49af5f4
 util-linux 2.42.4-1 core util-linux-2.42.4-1-x86_64.pkg.tar.zst 95b7096bf4b45274645f6bb96f5b5508af6ea80e5fccba29244abaa53a341962
 util-linux-libs 2.42.4-1 core util-linux-libs-2.42.4-1-x86_64.pkg.tar.zst 56075bc7da9be4470da36a040195f98aac0afbc1edcc7e4f27e6d267dcaf9f37
+wpa_supplicant 2:2.12.2-1 core wpa_supplicant-2:2.12.2-1-x86_64.pkg.tar.zst 04d3c062c9ea72691bc8376fd419caa6498fbcbd5df6ffc729b35c9fcbd207b1
 xz 5.8.5-1 core xz-5.8.5-1-x86_64.pkg.tar.zst e2f16d6e1e8d9d72851f81b5a8a1e7c10a6340f6370227729384a6a569265228
 zlib 1:1.4-1 core zlib-1:1.4-1-x86_64.pkg.tar.zst a56796509f9b9e953e31b2fbeef5ae6bb61bff7e3e84cde3f4184581e9eb810c
 zstd 1.6.0-1 core zstd-1.6.0-1-x86_64.pkg.tar.zst db992d0d45957537d9839328060eea985cb30981622f3f9f71b70092ec203b7e

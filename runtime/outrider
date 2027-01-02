@@ -17,7 +17,7 @@ from outrider_media import boot_media
 from outrider_view import layout
 from outrider_events import MAILBOX, STATE, answer, question, read_state, record
 
-VERSION = "0.4.5-dev"
+VERSION = "0.4.6-dev"
 
 GUIDE = Path("/AGENTS.md") if Path(__file__).parent == Path("/usr/local/bin") else Path(__file__).with_name("AGENTS.md")
 
@@ -63,6 +63,17 @@ def mdns_status(profile):
     return result
 
 
+def wifi_status(interfaces):
+    if interfaces is None:
+        return "probe unavailable"
+    links = [link for link in interfaces if (Path("/sys/class/net") / link["name"] / "phy80211").exists()]
+    if not links:
+        return "no adapter detected"
+    if any(link["ipv4"] for link in links):
+        return "IPv4 assigned"
+    return "waiting for IPv4" if any(link["state"] == "UP" for link in links) else "no link"
+
+
 def snapshot():
     mem = dict((k.rstrip(":"), int(v)) for k, v, *_ in
                (line.split() for line in Path("/proc/meminfo").read_text().splitlines()))
@@ -85,7 +96,8 @@ def snapshot():
     if "controller" in profile["modules"]:
         from outrider_link import status
         controller = status()
-    return dict(mdns=mdns_status(profile), controller=controller, label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
+    wifi = wifi_status(interfaces) if "wifi" in profile["modules"] else None
+    return dict(wifi=wifi, mdns=mdns_status(profile), controller=controller, label=profile["label"], host=socket.gethostname(), ipv4=addresses, interfaces=interfaces, cpus=os.cpu_count(),
                 firmware="UEFI" if Path("/sys/firmware/efi").exists() else "BIOS or unknown",
                 uptime_seconds=int(float(Path("/proc/uptime").read_text().split()[0])),
                 memory_mib=mem["MemTotal"] // 1024,
@@ -270,6 +282,7 @@ def main():
             missing = [b for b in binaries if not shutil.which(b)]
             modules[name] = dict(available=not missing, missing=missing)
         modules["workspace"]["available"] &= "workspace" in enabled
+        modules["wifi"] = dict(available="wifi" in enabled, security="WPA2-Personal")
         modules["mdns"] = dict(available="mdns" in enabled, authenticated=False)
         modules["controller"] = dict(available="controller" in enabled, executes_actions=False)
         modules["diagnostics"] = dict(available="diagnostics" in enabled)

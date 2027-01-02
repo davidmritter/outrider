@@ -62,3 +62,7 @@ key in namespace outrider-decision-v1, and pipes the detached signature to
 Only the specific signed proposal is covered. Read the decision in operations,
 check expiry and machine identity, and keep normal safeguards. No action is
 executed. Neither messages nor keyboard replies count as signed decisions.
+
+## Optional Wi-Fi
+
+Check `outrider capabilities` for the wifi module and `outrider status` for adapter, link or IPv4 state. Configured WPA2-Personal networks connect automatically, independently of Ethernet. An address does not prove reachability. Keep the image private. Never print or upload the wireless configuration, network identifiers or keys in a diagnostic report.

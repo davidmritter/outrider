@@ -19,3 +19,6 @@ decision.json
 *.crt
 *.sqlite3
 *.sqlite3-*
+
+*.wifi
+outrider-wifi.conf

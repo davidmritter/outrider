@@ -46,6 +46,8 @@ def layout(info, disks, state, width, height, version, local=False, offset=0):
         for part in textwrap.wrap(info["fingerprint"], w-1):
             add(" " + part, "identity")
 
+    if wifi := info.get("wifi"):
+        add(" Wi-Fi " + clean(wifi), "identity")
     if mdns := info.get("mdns"):
         hint = "" if mdns["interfaces"] else "   (unconfirmed)"
         add(" mDNS " + clean(mdns["hostname"]) + hint, "identity")
