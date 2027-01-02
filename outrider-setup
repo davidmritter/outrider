@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Prepare a private Outrider profile, check a builder or boot a diskless demo."""
+import argparse
+import getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import warnings
+
+ROOT = Path(__file__).resolve().parent
+PROFILE = ROOT / "run/first/profile.json"
+ISO = ROOT / "cache/outrider-usb.iso"
+FIRMWARE = Path("/usr/share/edk2/x64")
+stage = runpy.run_path(str(ROOT / "stage-profile.py"))
+lock = runpy.run_path(str(ROOT / "package-lock.py"))
+
+
+def private_file(path, data):
+    if path.resolve().is_relative_to(ROOT / "archiso"):
+        raise ValueError("Keep private files outside archiso/")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+        out.write(json.dumps(data, indent=2) + "\n")
+
+
+def network(ssid, phrase):
+    if not ssid.isprintable() or not 1 <= len(ssid.encode()) <= 32:
+        raise ValueError("SSID must be 1-32 printable UTF-8 bytes")
+    if not phrase.isascii() or not phrase.isprintable() or not 8 <= len(phrase) <= 63:
+        raise ValueError("Use an 8-63 character printable ASCII WPA2 passphrase")
+    key = hashlib.pbkdf2_hmac("sha1", phrase.encode(), ssid.encode(), 4096, 32)
+    return dict(ssid=ssid, psk=key.hex())
+
+
+def wifi(path):
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+[.]wifi", path.name) or path.exists()
+            or path.is_symlink() or path.resolve().is_relative_to(ROOT / "archiso")):
+        raise ValueError("Choose a new private .wifi file beside your profile")
+    print("Anyone with the ISO or this file can join your network. Use a dedicated recovery network.")
+    if not sys.stdin.isatty():
+        raise ValueError("Run in a terminal. Never put a passphrase on the command line.")
+    ssid = input("Wi-Fi name (SSID): ")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        entry = network(ssid, getpass.getpass("WPA2-Personal passphrase: "))
+        if network(ssid, getpass.getpass("Repeat passphrase: ")) != entry:
+            raise ValueError("Passphrases did not match")
+    private_file(path, entry)
+    print("Saved private network file. Keep it and the built ISO out of Git.")
+
+
+def init(args):
+    path = PROFILE
+    if path.exists() or path.is_symlink():
+        raise ValueError("run/first/profile.json already exists. Edit it or run ./outrider-setup check")
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", args.hostname):
+        raise ValueError("Expected a lowercase hostname, 1-63 characters")
+    if path.resolve().is_relative_to(ROOT / "archiso"):
+        raise ValueError("Keep private files outside archiso/")
+    config = dict(version=1, hostname=args.hostname, modules=["diagnostics"])
+    if args.ssh:
+        public = path.with_name("admin.pub")
+        if public.exists() or public.is_symlink():
+            raise ValueError("Move the existing run/first/admin.pub aside first")
+        login = stage["public_key"](args.ssh)
+        config.update(modules=["diagnostics", "ssh", "workspace"], login_keys=["admin.pub"])
+        print("The selected public key will grant root SSH access.")
+    if args.wifi:
+        wifi(path.with_name("recovery.wifi"))
+        config["modules"].append("wifi")
+        config["wifi"] = ["recovery.wifi"]
+    if args.ssh:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with public.open("x") as out:
+            out.write(login)
+    private_file(path, config)
+    stage["selection"](None, path)
+    print("Created run/first/profile.json. Next run ./outrider-setup check")
+
+
+def check(args):
+    problems = []
+
+    def report(ok, label, remedy):
+        print(("OK    " if ok else "FIX   ") + label + ("" if ok else " — " + remedy))
+        if not ok:
+            problems.append(label)
+
+    report(platform.machine() == "x86_64" and Path("/etc/arch-release").exists(),
+           "x86-64 Arch builder", "Use a disposable x86-64 Arch Linux VM")
+    try:
+        stage["selection"](None, args.profile)
+        report(True, "Administrator profile", "")
+    except (OSError, ValueError) as error:
+        report(False, "Administrator profile", str(error) if args.profile.exists()
+               else "Run ./outrider-setup init or select --profile FILE")
+    _, tools, packages = lock["parse"](lock["LOCK"].read_text())
+    binaries = ["mkarchiso", "ssh-keygen", "xorriso", "repo-add", "unsquashfs", "sqfscat", "pacman"]
+    if not args.offline:
+        binaries.append("curl")
+    missing = [b for b in binaries if not shutil.which(b)]
+    report(not missing, "Builder commands", "Missing " + ", ".join(missing) +
+           ". See docs/first-boot.md for packages")
+    if shutil.which("pacman"):
+        installed = subprocess.run(["pacman", "-Q", "--", *lock["TOOLS"]], text=True,
+                                   capture_output=True).stdout
+        try:
+            lock["check_tools"](tools, installed)
+            report(True, "Locked builder versions", "")
+        except ValueError as error:
+            report(False, "Locked builder versions", str(error))
+    report(Path("/etc/pacman.d/gnupg/pubring.gpg").exists() or
+           Path("/etc/pacman.d/gnupg/pubring.kbx").exists(),
+           "Pacman keyring present", "Initialize the Arch package keyring in the builder")
+    report(shutil.disk_usage(ROOT / "cache" if (ROOT / "cache").exists() else ROOT).free >= 8 * 2**30,
+           "8 GiB workspace", "Free space on the builder filesystem")
+    outputs = [Path(str(ISO) + suffix) for suffix in ("", ".sha256", ".packages")]
+    report(not any(p.exists() or p.is_symlink() for p in outputs), "Output paths clear",
+           "Move the existing ISO, checksum and manifest aside together")
+    if args.offline:
+        missing = []
+        for _, _, filename, digest in packages.values():
+            try:
+                archive = lock["obtain"](filename, [], True)
+                lock["obtain"](filename + ".sig", [], True)
+                if lock["checksum"](archive) != digest:
+                    missing.append(filename)
+            except ValueError:
+                missing.append(filename)
+        report(not missing, "Offline archives, hashes and signature files",
+               f"{len(missing)} incomplete or changed, starting with " + ", ".join(missing[:3]))
+    if problems:
+        raise SystemExit("Resolve FIX items above. The dashboard demo works independently.")
+    print("Preflight passed. Package signatures and build permissions are checked during the build.")
+
+
+def vm(args):
+    if not shutil.which("qemu-system-x86_64"):
+        raise ValueError("Install qemu-desktop on the graphical test host")
+    if ISO.is_symlink() or not ISO.is_file():
+        raise ValueError("Build and verify cache/outrider-usb.iso first")
+    if ISO.with_suffix(".iso.sha256").read_text().strip() != lock["checksum"](ISO) + "  " + ISO.name:
+        raise ValueError("ISO checksum mismatch. Verify the image before booting.")
+    cmd = ["qemu-system-x86_64", "-no-user-config", "-m", "5120",
+           "-smp", "2", "-accel", "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg",
+           "-nic", "none", "-no-reboot", "-boot", "d", "-cdrom", ISO]
+    with tempfile.TemporaryDirectory() as tmp:
+        if args.uefi:
+            code = FIRMWARE / "OVMF_CODE.4m.fd"
+            variables = FIRMWARE / "OVMF_VARS.4m.fd"
+            if not (code.is_file() and variables.is_file()):
+                raise ValueError("Install edk2-ovmf or omit --uefi for BIOS")
+            copy = shutil.copyfile(variables, Path(tmp) / "vars.fd")
+            cmd += ["-machine", "q35", "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
+                    "-drive", f"if=pflash,format=raw,file={copy}"]
+        subprocess.run(cmd, check=True)
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("init", help="create run/first/profile.json without overwriting files")
+    create.add_argument("--hostname", default="field-kit")
+    create.add_argument("--ssh", type=Path, metavar="PUBLIC_KEY", help="allow key-only root SSH")
+    create.add_argument("--wifi", action="store_true", help="prompt for a WPA2-Personal network")
+    wireless = commands.add_parser("wifi", help="save a private network file for an existing profile")
+    wireless.add_argument("file", type=Path)
+    inspect = commands.add_parser("check", help="check build prerequisites without installing anything")
+    inspect.add_argument("--profile", type=Path, default=PROFILE)
+    inspect.add_argument("--offline", action="store_true")
+    boot = commands.add_parser("vm", help="start a diskless, network-isolated QEMU preview")
+    boot.add_argument("--uefi", action="store_true")
+    args = parser.parse_args()
+    try:
+        {"init": init, "check": check, "wifi": lambda a: wifi(a.file), "vm": vm}[args.command](args)
+    except (ValueError, OSError, subprocess.CalledProcessError, getpass.GetPassWarning, EOFError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
