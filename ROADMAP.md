@@ -33,14 +33,17 @@ The [self-hosted controller](controller/README.md) is opt-in. Machine descriptio
 | 0.4.3 | Implemented in alpha. Opt-in .local names and Outrider SSH service advertisements work without a controller. A separate VM resolved both BIOS and UEFI guests and confirmed the disabled profile stayed silent. |
 | 0.4.4 | Implemented in alpha. Linux peer authentication, four operator roles, watch revocation and transactional audit history. The HTTPS listener accepts guest check-ins only. |
 | 0.4.5 | Implemented in alpha. Optional loopback web dashboard, Linux role checks, boot pairing, asset purposes, access management, filtered audit history and an isolated demo. |
+| 0.4.6 | Implemented in alpha. Guided first profile, builder preflight, diskless QEMU launcher and optional WPA2-Personal connections. |
 
 The 0.4.5 check used a fresh offline Archiso build in a disposable VM. In Firefox, an operator with admin access paired diskless QEMU guests booted from BIOS optical media and UEFI USB, assigned separate purposes and verified the results on their consoles. The UEFI guest inherited an asset default after its boot override was cleared.
+
+The [first-boot guide](docs/first-boot.md) covers a clean checkout through verification and an offline VM boot. Two independent builds in the same disposable builder with identical inputs produced byte-identical ISOs with 160 locked packages. BIOS and UEFI guests used simulated radios to associate and obtain DHCP leases. The default local profile booted in both modes without a network adapter. Physical Wi-Fi adapters, hidden networks, WPA3-only and enterprise authentication remain unverified or unsupported.
 
 ### Next focus · first-time users
 
 - Have an independent tester follow the [demo quickstart](README.md#try-the-dashboard-first) from a clean checkout. Record where the instructions or UI need explanation.
-- Provide a preflight check for missing builder tools and an illustrated path from a sample profile to a first disposable VM boot.
-- Make troubleshooting easier with actionable errors and a privacy-safe feedback template. Test keyboard navigation, narrow screens and larger fleets.
+- Validate the first-boot guide and builder preflight on a second administrator’s system. Evaluate a pinned builder environment to reduce version mismatches.
+- Use the [first-run feedback template](.github/ISSUE_TEMPLATE/first-run.md) to improve errors and troubleshooting. Test keyboard navigation, narrow screens and larger fleets.
 
 External audit retention, rate limiting, identity-provider integration and managed enrolment remain open. Test routed networks and larger groups of guests. Test firmware identifiers on diverse hardware and define organisational retention policies. Asset records persist until explicitly removed. They never replace per-boot pairing. Keep the standalone and disconnected paths covered.
 

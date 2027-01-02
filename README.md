@@ -1,6 +1,6 @@
 # Outrider
 
-> **Early alpha · 0.4.5 in development**
+> **Early alpha · 0.4.6 in development**
 > Test in disposable virtual machines. The image is unsigned, SSH access grants root privileges, and writing an image erases the selected drive. Keep real disks and production credentials out of testing.
 
 Outrider is a bootable Linux toolkit for assisted recovery and provisioning. An administrator or software agent can inspect hardware over key-only SSH, report progress to the person at the machine and request feedback. The local dashboard works offline. No cloud account or AI provider is required.
@@ -24,9 +24,24 @@ cd outrider
 3. Select **Set purpose**, enter `Check recovery options` and save. Look for the change under **Audit**. The sample fleet is temporary and runs no commands on machines.
 4. Choose **End session**, then press Ctrl+C in the terminal. Restart the demo if you reload the page or the link expires.
 
-To explore further, [preview the live terminal locally](#try-the-runtime-locally), [connect a real controller](controller/README.md#web-dashboard) or [build an image](#native-archiso-build) for a disposable VM. Feedback on confusing steps is welcome in [GitHub issues](https://github.com/davidmritter/outrider/issues). Leave out private links, keys, machine details and raw logs.
+To explore further, [preview the live terminal locally](#try-the-runtime-locally), [connect a real controller](controller/README.md#web-dashboard) or [build and boot your first VM](docs/first-boot.md). Feedback on confusing steps is welcome in [GitHub issues](https://github.com/davidmritter/outrider/issues). Leave out private links, keys, machine details and raw logs.
 
 The CLI is `outrider`. Use a fresh build and state directory when switching versions. Signed decisions use the `outrider-decision-v1` namespace and must be requested again after a rebuild.
+
+## Build your first image
+
+Follow the [first-boot guide](docs/first-boot.md) for prerequisites, setup choices and troubleshooting. On a prepared disposable Arch builder, start with a local profile.
+
+```sh
+./outrider-setup init
+./outrider-setup check
+./build-usb --profile run/first/profile.json
+./usb-check.sh --profile run/first/profile.json
+```
+
+On a graphical QEMU host use `./outrider-setup vm` or `./outrider-setup vm --uefi` for an isolated, diskless preview. Both start without network adapters.
+
+**Need Wi-Fi?** Choose `./outrider-setup init --wifi` instead of the plain init command. [Wi-Fi setup](docs/first-boot.md#optional-wi-fi) covers existing profiles and multiple WPA2-Personal networks. Anyone who has the ISO can reuse its network credentials. Keep it private and use a dedicated recovery network.
 
 ## Local discovery with mDNS
 
@@ -207,12 +222,14 @@ Staging is optional and requires a new directory. Omit `--offline` if the packag
 | `hostname` | Required single lowercase host label, 1–63 letters, digits or internal hyphens. |
 | `label` | Optional dashboard title, default `OUTRIDER`. Use 1–32 ASCII letters, digits, spaces, dots, underscores or hyphens, starting with a letter or digit. |
 | `modules` | Required list. Use `[]` for the local dashboard. DHCP remains enabled. |
+| `wifi` | List of 1–16 private `.wifi` filenames. Required only with the `wifi` module. |
 | `login_keys` | List of distinct `.pub` filenames. Required for `ssh`, otherwise omit. |
 | `controller` | Required only for the controller module. Set an HTTPS URL, public CA filename and optional reporting flags. |
 | `decision_key` | One separate `.pub` filename, required only with `decisions`. |
 
 - `ssh` enables key-only root access. Without it, SSH units are masked and the authorized key list is empty.
 - `workspace` enables the interactive SSH split screen. `decisions` enables the signed proposal commands. Both require `ssh`. These switches select CLI features. A root operator still controls the live machine.
+- `wifi` enables automatic WPA2-Personal connections and DHCP. The public profile and status omit SSIDs and credentials.
 - `mdns` enables [local discovery](#local-discovery-with-mdns). It does not enable SSH or controller registration.
 - `controller` enables outbound registration. Only the paired controller receives the configured summary. Its URL and public certificate are readable from the media.
 - `diagnostics` adds `outrider diagnostics` for failed system units and Linux CPU, memory and I/O pressure. An unavailable probe returns JSON null.
